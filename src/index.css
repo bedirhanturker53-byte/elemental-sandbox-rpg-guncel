@@ -1,0 +1,467 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    min-height: 100%;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0b1020;
+    color: #e8eef7;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input,
+  textarea,
+  select,
+  [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+
+  .phaser-canvas-host,
+  canvas {
+    touch-action: none;
+  }
+
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+}
+
+/* ==========================================================================
+   v2.3.0 Shared Pixel-RPG Design System
+   Dark midnight-slate layered panels, subtle top bevel highlight, outer
+   pixel shadow, gold/element dividers, crisp pixelated icons & thin scrollbars
+   ========================================================================== */
+
+.rpg-backdrop {
+  background: radial-gradient(circle at 50% 30%, rgba(12, 22, 42, 0.72), rgba(4, 7, 15, 0.86));
+  backdrop-filter: blur(2px);
+}
+
+.rpg-panel {
+  background: linear-gradient(180deg, rgba(19, 30, 52, 0.98) 0%, rgba(11, 18, 34, 0.98) 100%);
+  border: 2px solid #3c547c;
+  box-shadow:
+    inset 0 1px 0 rgba(196, 222, 255, 0.16),
+    inset 0 -2px 0 rgba(4, 8, 16, 0.75),
+    0 8px 0 rgba(4, 7, 15, 0.86),
+    0 14px 28px rgba(0, 0, 0, 0.55);
+}
+
+.rpg-panel-hud {
+  background: linear-gradient(180deg, rgba(17, 27, 48, 0.94) 0%, rgba(10, 16, 30, 0.94) 100%);
+  border: 2px solid #354c73;
+  box-shadow:
+    inset 0 1px 0 rgba(196, 222, 255, 0.14),
+    inset 0 -1px 0 rgba(4, 8, 16, 0.72),
+    0 3px 0 rgba(4, 7, 15, 0.82);
+}
+
+.rpg-subpanel {
+  background: linear-gradient(180deg, rgba(13, 21, 38, 0.96) 0%, rgba(9, 15, 28, 0.96) 100%);
+  border: 1px solid #293c5d;
+  box-shadow:
+    inset 0 1px 0 rgba(148, 184, 232, 0.08),
+    inset 0 -1px 0 rgba(3, 6, 14, 0.65);
+}
+
+.rpg-header {
+  background: linear-gradient(180deg, #182746 0%, #111d36 100%);
+  border-bottom: 2px solid #2f456b;
+  box-shadow: inset 0 1px 0 rgba(214, 232, 255, 0.14);
+}
+
+.rpg-footer {
+  background: linear-gradient(180deg, #0f192f 0%, #0b1324 100%);
+  border-top: 2px solid #283b5c;
+  box-shadow: inset 0 1px 0 rgba(148, 184, 232, 0.08);
+}
+
+.rpg-divider-gold {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(242, 183, 73, 0) 0%,
+    rgba(242, 183, 73, 0.65) 50%,
+    rgba(242, 183, 73, 0) 100%
+  );
+}
+
+.rpg-slot {
+  background: linear-gradient(180deg, #0d1629 0%, #080e1c 100%);
+  border: 2px solid #2d4062;
+  box-shadow:
+    inset 0 2px 3px rgba(2, 5, 12, 0.85),
+    inset 0 -1px 0 rgba(148, 184, 232, 0.09);
+  transition: border-color 110ms ease, background-color 110ms ease, transform 90ms ease, box-shadow 110ms ease;
+}
+
+.rpg-slot:hover {
+  border-color: #6b8cc2;
+  background: linear-gradient(180deg, #14223e 0%, #0d172b 100%);
+}
+
+.rpg-slot-active {
+  border-color: #f2b749;
+  background: linear-gradient(180deg, #273247 0%, #182135 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(254, 240, 138, 0.45),
+    0 0 10px rgba(242, 183, 73, 0.32);
+}
+
+.rpg-btn {
+  background: linear-gradient(180deg, #1b2b4a 0%, #121e36 100%);
+  border: 1px solid #3c547c;
+  color: #e2eaf6;
+  box-shadow:
+    inset 0 1px 0 rgba(214, 232, 255, 0.14),
+    0 2px 0 rgba(4, 7, 15, 0.72);
+  transition: background-color 100ms ease, border-color 100ms ease, color 100ms ease, transform 75ms ease;
+}
+
+.rpg-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #24385f 0%, #192948 100%);
+  border-color: #6f94cc;
+  color: #ffffff;
+}
+
+.rpg-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgba(4, 7, 15, 0.75);
+}
+
+.rpg-btn-gold {
+  background: linear-gradient(180deg, #6b4b12 0%, #4b330b 100%);
+  border: 1px solid #f2b749;
+  color: #fef3c7;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.28),
+    0 2px 0 rgba(4, 7, 15, 0.78);
+}
+
+.rpg-btn-gold:hover:not(:disabled) {
+  background: linear-gradient(180deg, #845d16 0%, #5e410d 100%);
+  border-color: #fde68a;
+  color: #ffffff;
+}
+
+.rpg-btn-emerald {
+  background: linear-gradient(180deg, #1b6d54 0%, #124c3a 100%);
+  border: 1px solid #34d399;
+  color: #ecfdf5;
+  box-shadow:
+    inset 0 1px 0 rgba(167, 243, 208, 0.25),
+    0 2px 0 rgba(4, 7, 15, 0.78);
+}
+
+.rpg-btn-emerald:hover:not(:disabled) {
+  background: linear-gradient(180deg, #218566 0%, #165e48 100%);
+  border-color: #6ee7b7;
+  color: #ffffff;
+}
+
+.rpg-tooltip {
+  background: linear-gradient(180deg, rgba(14, 22, 40, 0.98) 0%, rgba(8, 13, 25, 0.99) 100%);
+  border: 2px solid #48638f;
+  box-shadow:
+    inset 0 1px 0 rgba(203, 224, 255, 0.16),
+    0 6px 0 rgba(3, 6, 14, 0.88),
+    0 12px 24px rgba(0, 0, 0, 0.65);
+}
+
+.rpg-bar-track {
+  background: #070d19;
+  border: 1px solid #293c5e;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.rpg-bar-hp {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 52%, #991b1b 100%);
+}
+
+.rpg-bar-mana {
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 52%, #1d4ed8 100%);
+}
+
+.rpg-bar-xp {
+  background: linear-gradient(180deg, #fde047 0%, #eab308 55%, #b45309 100%);
+}
+
+.rpg-bar-breath {
+  background: linear-gradient(180deg, #67e8f9 0%, #06b6d4 55%, #0e7490 100%);
+}
+
+.pixel-icon {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.rpg-scroll,
+.modal-scroll,
+.overflow-y-auto {
+  touch-action: pan-y;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rpg-scroll,
+.modal-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #364f78 #0a1222;
+}
+
+.rpg-scroll::-webkit-scrollbar,
+.modal-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.rpg-scroll::-webkit-scrollbar-track,
+.modal-scroll::-webkit-scrollbar-track {
+  background: #0a1222;
+}
+
+.rpg-scroll::-webkit-scrollbar-thumb,
+.modal-scroll::-webkit-scrollbar-thumb {
+  background: #364f78;
+  border: 1px solid #16233c;
+}
+
+.rpg-scroll::-webkit-scrollbar-thumb:hover,
+.modal-scroll::-webkit-scrollbar-thumb:hover {
+  background: #f2b749;
+}
+
+/* Touch controls stay crisp and never trigger browser scroll/zoom/callout */
+.touch-control-surface {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ============================================================================
+ * v2.8.0 — Live Pixel Parallax Main Menu Backdrop (Pure CSS, GPU-composited)
+ * Zero RAF/timers; unmounts cleanly when gameplay begins.
+ * ============================================================================ */
+
+@keyframes menuCloudDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes menuStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes menuFireflyFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(10px, -14px, 0);
+    opacity: 0.95;
+  }
+}
+
+.menu-cloud-track-slow {
+  animation: menuCloudDrift 78s linear infinite;
+  will-change: transform;
+}
+
+.menu-cloud-track-fast {
+  animation: menuCloudDrift 46s linear infinite;
+  will-change: transform;
+}
+
+.menu-star-twinkle {
+  animation: menuStarTwinkle 3.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.menu-firefly {
+  animation: menuFireflyFloat 5.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-cloud-track-slow,
+  .menu-cloud-track-fast,
+  .menu-star-twinkle,
+  .menu-firefly {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+ * v4.6.2 — iPhone / iOS Safari Safe-Area-Inset & Compact Landscape Protection
+ * Guarantees HUD, Hotbar, BossBar, Modals, Playtest Drawer, TouchControls &
+ * Achievement Toasts fit cleanly on 667x375, 844x390, and 852x393 displays.
+ * ============================================================================ */
+
+.safe-area-hud {
+  padding-top: max(0.375rem, env(safe-area-inset-top));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+
+.safe-area-hud-wide {
+  padding-top: max(0.875rem, env(safe-area-inset-top));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.safe-area-bottom {
+  bottom: max(0.25rem, env(safe-area-inset-bottom));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+
+.safe-area-bottom-wide {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.safe-area-touch-left {
+  left: max(0.5rem, env(safe-area-inset-left));
+  bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.safe-area-touch-right {
+  right: max(0.5rem, env(safe-area-inset-right));
+  bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.safe-area-modal {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+}
+
+@media (min-width: 640px) and (min-height: 540px) {
+  .safe-area-modal {
+    padding-top: max(1rem, env(safe-area-inset-top));
+    padding-right: max(1rem, env(safe-area-inset-right));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    padding-left: max(1rem, env(safe-area-inset-left));
+  }
+}
+
+.rpg-modal-panel {
+  max-height: 100%;
+}
+
+.safe-area-playtest-drawer {
+  top: calc(2.75rem + env(safe-area-inset-top));
+  right: max(0.5rem, env(safe-area-inset-right));
+  max-height: calc(100dvh - 3.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+.safe-area-toast {
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+.safe-area-bossbar {
+  top: calc(3rem + env(safe-area-inset-top));
+}
+
+@media (min-height: 560px) {
+  .safe-area-bossbar {
+    top: calc(4rem + env(safe-area-inset-top));
+  }
+}
+
+/* Compact iPhone landscape control & hotbar sizing (667x375, 844x390, 852x393) */
+.compact-hotbar-slot {
+  width: 2rem;
+  height: 2rem;
+}
+
+@media (max-width: 740px) {
+  .compact-hotbar-slot {
+    width: 1.8125rem;
+    height: 1.8125rem;
+  }
+}
+
+@media (max-height: 430px), (max-width: 740px) {
+  .touch-joystick-base {
+    width: 6rem;
+    height: 6rem;
+  }
+
+  .touch-joystick-thumb {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .touch-spell-btn {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .touch-util-btn {
+    height: 1.75rem;
+    padding-left: 0.375rem;
+    padding-right: 0.375rem;
+    font-size: 9.5px;
+  }
+
+  .touch-btn-primary {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .touch-btn-secondary {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .touch-btn-jump {
+    width: 3.375rem;
+    height: 3.375rem;
+  }
+}
+
+
+
