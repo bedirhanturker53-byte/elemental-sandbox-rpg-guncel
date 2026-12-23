@@ -32,7 +32,8 @@ interface TouchControlsProps {
   readonly isMounted?: boolean;
 }
 
-const SAFE_TOUCH_INSETS = Object.freeze({ top: 10, right: 10, bottom: 10, left: 10 });
+const PHONE_TOUCH_INSETS = Object.freeze({ top: 10, right: 10, bottom: 12, left: 10 });
+const TABLET_TOUCH_INSETS = Object.freeze({ top: 12, right: 14, bottom: 24, left: 14 });
 
 function clampEffectiveScale(value: number): number {
   if (!Number.isFinite(value)) {
@@ -100,6 +101,9 @@ export function TouchControls({
   const modesEst = getTouchGroupEstimatedSize('modes', modesGroup, modesScale);
   const actionsEst = getTouchGroupEstimatedSize('actions', actionsGroup, actionsScale);
 
+  const isPhoneLayout = viewportWidth < 900 || viewportHeight < 500;
+  const safeTouchInsets = isPhoneLayout ? PHONE_TOUCH_INSETS : TABLET_TOUCH_INSETS;
+
   const joystickPos = computeClampedScreenPosition(
     joystickGroup.x,
     joystickGroup.y,
@@ -107,7 +111,7 @@ export function TouchControls({
     viewportHeight,
     joystickEst.width,
     joystickEst.height,
-    SAFE_TOUCH_INSETS
+    safeTouchInsets
   );
   const spellsPos = computeClampedScreenPosition(
     spellsGroup.x,
@@ -116,7 +120,7 @@ export function TouchControls({
     viewportHeight,
     spellsEst.width,
     spellsEst.height,
-    SAFE_TOUCH_INSETS
+    safeTouchInsets
   );
   const modesPos = computeClampedScreenPosition(
     modesGroup.x,
@@ -125,7 +129,7 @@ export function TouchControls({
     viewportHeight,
     modesEst.width,
     modesEst.height,
-    SAFE_TOUCH_INSETS
+    safeTouchInsets
   );
   const actionsPos = computeClampedScreenPosition(
     actionsGroup.x,
@@ -134,7 +138,7 @@ export function TouchControls({
     viewportHeight,
     actionsEst.width,
     actionsEst.height,
-    SAFE_TOUCH_INSETS
+    safeTouchInsets
   );
 
   const maxRadius = Math.round(DEFAULT_JOYSTICK_MAX_RADIUS * joystickScale);
@@ -522,10 +526,11 @@ export function TouchControls({
         }}
       >
         <div
+          data-testid="touch-modes-row"
           className={`pointer-events-auto flex gap-1 ${
             modesVertical
               ? 'flex-col items-stretch'
-              : 'max-w-[260px] flex-wrap items-center justify-center'
+              : 'flex-row flex-nowrap items-center justify-center'
           }`}
         >
           <button
@@ -537,7 +542,9 @@ export function TouchControls({
             onPointerDown={handleToggleSmartCursorDown}
             onPointerUp={handleToggleSmartCursorUp}
             onPointerCancel={handleToggleSmartCursorUp}
-            className={`touch-control-surface touch-util-btn flex h-8 cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-2 px-2 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+            className={`touch-control-surface touch-util-btn flex shrink-0 cursor-pointer items-center justify-center gap-0.5 whitespace-nowrap border-2 font-mono font-extrabold tracking-tight shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+              isPhoneLayout ? 'h-7 px-1.5 text-[9px]' : 'h-8 px-2 text-[10px]'
+            } ${
               smartCursorEnabled
                 ? 'border-[#facc15] bg-[#3b2c06]/95 text-[#fef08a]'
                 : 'border-[#3b4761] bg-[#141d30]/85 text-[#94a3b8]'
@@ -554,7 +561,9 @@ export function TouchControls({
             onPointerDown={handleToggleActionMode}
             onPointerUp={handleToggleActionModeUp}
             onPointerCancel={handleToggleActionModeUp}
-            className={`touch-control-surface touch-util-btn flex h-8 cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-2 px-2 font-mono text-[10px] font-bold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+            className={`touch-control-surface touch-util-btn flex shrink-0 cursor-pointer items-center justify-center gap-0.5 whitespace-nowrap border-2 font-mono font-bold tracking-tight shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+              isPhoneLayout ? 'h-7 px-1.5 text-[9px]' : 'h-8 px-2 text-[10px]'
+            } ${
               touchActionMode === 'primary'
                 ? 'border-[#f59e0b] bg-[#2c1c09]/90 text-[#fde68a]'
                 : 'border-[#38bdf8] bg-[#0b233a]/90 text-[#bae6fd]'
@@ -573,7 +582,9 @@ export function TouchControls({
               onPointerDown={handleMountToggleDown}
               onPointerUp={handleMountToggleUp}
               onPointerCancel={handleMountToggleUp}
-              className={`touch-control-surface touch-util-btn flex h-8 min-w-12 cursor-pointer items-center justify-center whitespace-nowrap border-2 px-1.5 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+              className={`touch-control-surface touch-util-btn flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap border-2 font-mono font-extrabold tracking-tight shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+                isPhoneLayout ? 'h-7 px-1.5 text-[9px]' : 'h-8 min-w-12 px-1.5 text-[10px]'
+              } ${
                 isMounted
                   ? 'border-[#f59e0b] bg-[#3b2507]/95 text-[#fef08a]'
                   : 'border-[#38bdf8] bg-[#0b233a]/90 text-[#bae6fd]'
@@ -592,7 +603,9 @@ export function TouchControls({
               onPointerDown={handleHookDown}
               onPointerUp={handleHookUp}
               onPointerCancel={handleHookUp}
-              className="touch-control-surface touch-util-btn flex h-8 min-w-13 cursor-pointer items-center justify-center whitespace-nowrap border-2 border-[#cbd5e1] bg-[#1e293b]/90 px-1.5 font-mono text-[10px] font-extrabold tracking-wide text-[#f1f5f9] shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95"
+              className={`touch-control-surface touch-util-btn flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap border-2 border-[#cbd5e1] bg-[#1e293b]/90 font-mono font-extrabold tracking-tight text-[#f1f5f9] shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+                isPhoneLayout ? 'h-7 px-1.5 text-[9px]' : 'h-8 min-w-13 px-1.5 text-[10px]'
+              }`}
             >
               🪝 KANCA
             </button>
@@ -606,7 +619,9 @@ export function TouchControls({
             onPointerDown={handleDashDown}
             onPointerUp={handleDashUp}
             onPointerCancel={handleDashUp}
-            className={`touch-control-surface touch-util-btn flex h-8 min-w-14 cursor-pointer items-center justify-center whitespace-nowrap border-2 px-2 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+            className={`touch-control-surface touch-util-btn flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap border-2 font-mono font-extrabold tracking-tight shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+              isPhoneLayout ? 'h-7 px-1.5 text-[9px]' : 'h-8 min-w-14 px-2 text-[10px]'
+            } ${
               dashReady
                 ? 'border-[#2dd4bf] bg-[#0f2e2b]/90 text-[#99f6e4]'
                 : 'border-[#3b4761] bg-[#141d30]/85 text-[#94a3b8]'

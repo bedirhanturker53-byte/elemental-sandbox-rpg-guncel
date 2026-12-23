@@ -492,7 +492,7 @@ test('SaveManager persists Phase 5.2 4 Elemental Guardians progress, all_element
     crafting: crafting.serializeState(),
     bossProgression: bossSystem.serializeProgression(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -595,7 +595,7 @@ test('SaveManager persists Phase 5.3 Final Boss defeat, endgame world flags, Myt
     crafting: crafting.serializeState(),
     bossProgression: bossSystem.serializeProgression(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -675,7 +675,7 @@ test('SaveManager persists Phase 6.1 Fog of War, discovered biomes, personal pin
     exploration: exploration.serializeSaveData(generated.world),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.ok(saved.data.exploration?.fogEncoded.startsWith('rle1:'));
 
   // Load into a clean fresh world and restore ExplorationSystem
@@ -778,7 +778,7 @@ test('SaveManager persists Phase 6.2 dungeons, solved puzzles, opened chests, di
     dungeonVersion: 4,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.deepEqual(saved.data.dungeons, dungeonSave);
 
   const loaded = await manager.loadGame();
@@ -889,7 +889,7 @@ test('SaveManager persists Phase 6.3 validated houses, housed NPCs, depleted sho
     npcs: npcSystem.serializeSaveData(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.ok(saved.data.npcs);
   assert.equal(saved.data.npcs.houses.length, 1);
 
@@ -1020,7 +1020,7 @@ test('SaveManager persists Phase 6.4 quests, worldEvents (major + overlapping tr
     worldEvents: worldEvents.serializeSaveData(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.ok(saved.data.quests);
   assert.ok(saved.data.worldEvents);
 
@@ -1154,7 +1154,7 @@ test('SaveManager persists Phase 7.1 farming plots, tilled soil, campfire, bed r
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.ok(saved.data.lifeSystems);
   assert.equal(saved.data.lifeSystems.crops.length, 1);
 
@@ -1249,7 +1249,7 @@ test('Phase 7.2 Save/Load round-trip persists animals (chicken/cow), happiness, 
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.lifeSystems?.animals?.length, 2);
 
   const loaded = await manager.loadGame();
@@ -1498,7 +1498,7 @@ test('SaveManager persists Phase 8.2 Ancient Echoes defeats, Collection discover
     bossProgression: bossSystem.serializeProgression(),
     collection: collection.serialize(museum.serialize()),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.collection?.activeTitleId, 'title_echo_conqueror');
   assert.equal(saved.data.collection?.pedestals.length, 1);
 
@@ -1618,7 +1618,7 @@ test('SaveManager v1.0.1 preserves felled trees as Air, preserves planted saplin
     inventory: inventory.serializeState(),
     chests: chests.serializeAll(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -1711,7 +1711,7 @@ test('SaveManager v1.0.2 safely loads and restores legacy generatorVersion 1 and
     chests: chests.serializeAll(),
   });
   assert.equal(saved.data.metadata.generatorVersion, 4);
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   for (const legacyGenVer of [1, 2] as const) {
     const legacyRecord: SaveData = {
@@ -1768,7 +1768,7 @@ test('SaveManager v1.2.0 persists wooden_platform, climbing_rope, grappling_hook
     chests: chests.serializeAll(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -1835,7 +1835,7 @@ test('SaveManager v1.3.0 persists unlockedSpellIds, swapped activeSpells, 6 new 
     chests: chests.serializeAll(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.player.unlockedSpellIds?.length, 24);
 
   const loaded = await manager.loadGame();
@@ -1985,7 +1985,7 @@ test('SaveManager v1.4.0 persists enchantId on hotbar/equipment/chests, Obsidian
     npcs: npcSystem.serializeSaveData(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -2126,7 +2126,7 @@ test('SaveManager v1.5.0 persists PlayerShop (stall, listings, vault, sales log)
     devToolsUsed: true,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.devToolsUsed, true);
   assert.ok(saved.data.playerShop);
 
@@ -2239,7 +2239,7 @@ test('SaveManager v1.6.0 persists Frost items, Frost spells, Frost Sorbet buff, 
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame('world_v160_frost');
   assert.ok(loaded);
@@ -2352,7 +2352,7 @@ test('SaveManager v1.6.1 persists Frost Lord defeat, Frost trophy/gear, Blizzard
     collection: collectionSave,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame('world_v161_frost_lord');
   assert.ok(loaded);
@@ -2415,7 +2415,7 @@ test('SaveManager v1.7.0 persists natural weather state and loads legacy v1.6.1 
     weather: weatherSystem.getSaveData(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.weather?.currentWeather, 'rain');
   assert.equal(saved.data.weather?.remainingGameMinutes, 245);
 
@@ -2495,7 +2495,7 @@ test('SaveManager v1.8.0 persists Lightning items/blocks/spells/storm_peaks disc
     discoveredBiomes: ['starter_forest', 'storm_peaks'],
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame('world_v180_lightning');
   assert.ok(loaded);
@@ -2646,7 +2646,7 @@ test('SaveManager v1.8.1 persists Storm Titan defeat, Storm trophy/gear, Thunder
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame('world_v181_storm_titan');
   assert.ok(loaded);
@@ -2738,7 +2738,7 @@ test('SaveManager v1.9.0 persists separate wire layer, timer switch modes, and m
     wiring: wiring.serializeSaveData(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.ok(saved.data.wiring);
   assert.equal(saved.data.wiring.wiredTiles.length, 5);
   assert.equal(saved.data.wiring.timers.length, 1);
@@ -2835,7 +2835,7 @@ test('SaveManager v2.0.0 persists upgradeLevel, socketedGems across inventory/eq
     chests: chests.serializeAll(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -2921,7 +2921,7 @@ test('SaveManager persists v2.1.0 dungeonVersion=2 progress and restores legacy 
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.dungeonVersion, 2);
 
   const loaded = await manager.loadGame();
@@ -2992,7 +2992,7 @@ test('SaveManager v2.2.0 persists partial volumetric liquid levels (1..7) and re
     inventory: inventory.serializeState(),
     chests: chests.serializeAll(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -3068,7 +3068,7 @@ test('v2.5.0 SaveManager persists worldGenVersion = 3 and restores legacy saves 
     inventory: inventory.serializeState(),
     chests: chests.serializeAll(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.worldGenVersion, 3);
 
   const restoredV3 = manager.restoreWorldFromSave(saved.data);
@@ -3122,7 +3122,7 @@ test('v2.6.0 SaveManager persists worldGenVersion = 4, dungeonVersion = 3, unloc
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.worldGenVersion, 4);
   assert.equal(saved.data.metadata.dungeonVersion, 3);
   assert.deepEqual(saved.data.dungeons?.unlockedTempleDoorIds, ['fire_temple']);
@@ -3194,7 +3194,7 @@ test('v2.7.0 SaveManager persists equipped combined accessories in all 4 univers
     dungeonVersion: 3,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -3244,7 +3244,7 @@ test('v2.8.0 SaveManager persists worldGenVersion=5 and restores legacy v2.7.0 (
     dungeonVersion: 3,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.worldGenVersion, 5);
   assert.equal(saved.data.metadata.dungeonVersion, 3);
 
@@ -3339,7 +3339,7 @@ test('v2.9.0 SaveManager persists rolledRarity, purity, 4 socketed gems, purityP
     dungeonVersion: 3,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.progression.purityPreference, 'pure_first');
 
   const loaded = await manager.loadGame();
@@ -3460,7 +3460,7 @@ test('v3.0.0 SaveManager persists Catalyst Staves, Grimoires, sockets, and upgra
     chests: chests.serializeAll(),
     crafting: crafting.serializeState(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame();
   assert.ok(loaded);
@@ -3525,7 +3525,7 @@ test('v3.2.0 SaveManager: persists Codex enemyKillCounts & discoveredItemIds and
     collection: collection.serialize([]),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.collection?.enemyKillCounts?.forest_slime, 5);
   assert.equal(saved.data.collection?.enemyKillCounts?.wolf, 2);
   assert.equal(saved.data.collection?.enemyKillCounts?.ancient_root_guardian, 1);
@@ -3612,7 +3612,7 @@ test('v3.3.0 SaveManager: persists equipped pet & mount across Save -> Load and 
     chests: chests.serializeAll(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.inventory.equipment.pet?.itemId, 'pet_ancient_lantern');
   assert.equal(saved.data.inventory.equipment.mount?.itemId, 'mount_cloud_glider');
 
@@ -3706,7 +3706,7 @@ test('v3.4.0 SaveManager: persists boomerangs, yoyos, summoner staves (with dyna
     chests: chests.serializeAll(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame('world_v340_combat');
   assert.ok(loaded);
@@ -3764,7 +3764,7 @@ test('v3.4.1 SaveManager: persists 4-slot Ammo Quiver across Save -> Load and re
     chests: chests.serializeAll(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.inventory.ammoSlots?.length, 4);
 
   const loaded = await manager.loadGame('world_v341_quiver');
@@ -3842,7 +3842,7 @@ test('v3.4.2 SaveManager: persists TutorialState across Save -> Load and migrate
     tutorial,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.tutorial?.status, 'active');
   assert.equal(saved.data.tutorial?.currentStepIndex, 1);
   assert.equal(saved.data.tutorial?.stepProgress, 2);
@@ -3955,7 +3955,7 @@ test('v3.5.0 SaveManager: persists WorldEventState (activeEvent, invasionKills, 
     worldEvents: worldEvents.serializeSaveData(),
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.worldEvents?.worldEventState?.activeEvent, 'elemental_invasion');
   assert.equal(saved.data.worldEvents?.worldEventState?.invasionKills, 9);
   assert.equal(saved.data.worldEvents?.worldEventState?.meteorSites.length, 1);
@@ -4060,7 +4060,7 @@ test('v3.6.0 SaveManager: persists turretStates and lossless displayStands (qual
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.turretStates?.[`${sx + 2},${sy}`]?.enabled, false);
   const loaded = await manager.loadGame('world_v360_base_defense');
   assert.ok(loaded);
@@ -4115,7 +4115,7 @@ test('v3.6.2 SaveManager: persists offhand light stack & lastDeathPos and migrat
     lastDeathPos: { x: sx + 45, y: sy + 62, day: 2 },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.inventory.equipment.offhand?.itemId, 'torch');
   assert.equal(saved.data.inventory.equipment.offhand?.count, 24);
   assert.deepEqual(saved.data.lastDeathPos, { x: sx + 45, y: sy + 62, day: 2 });
@@ -4170,7 +4170,7 @@ test('v3.6.3 SaveManager: persists dungeonVersion = 4 distributed dungeons and p
     dungeonVersion: 4,
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.dungeonVersion, 4);
 
   const restoredV4 = manager.restoreWorldFromSave(saved.data);
@@ -4232,7 +4232,7 @@ test('v3.7.0 SaveManager: preserves chest ore/ingot purity across Save/Load and 
     inventory: inventory.serializeState(),
     chests: chests.serializeAll(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame('world_v370_purity');
   assert.ok(loaded);
@@ -4318,7 +4318,7 @@ test('v3.7.1 SaveManager: persists 60-slot backpack, Ore/Herb Pouches with purit
     inventory: inventory.serializeState(),
     chests: chests.serializeAll(),
   });
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.inventory.main.length, 60);
   assert.equal(saved.data.inventory.equipment.backpack?.itemId, 'backpack_large');
   assert.deepEqual(saved.data.inventory.linkedChestPos, { x: sx + 3, y: sy });
@@ -4414,7 +4414,7 @@ test('v3.7.2 SaveManager: persists worldGenVersion 6 and preserves legacy v5 wor
     inventory: inventory.serializeState(),
     chests: chests.serializeAll(),
   });
-  assert.equal(savedV6.data.metadata.gameVersion, '4.6.3');
+  assert.equal(savedV6.data.metadata.gameVersion, '4.6.4');
   assert.equal(savedV6.data.metadata.worldGenVersion, 6);
 
   const restoredV6 = manager.restoreWorldFromSave(savedV6.data);
@@ -4483,7 +4483,7 @@ test('v3.8.0 BackupManager & Migration: safe JSON export/import with collision-f
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.difficulty, 'expert');
   assert.deepEqual(saved.data.achievements?.unlockedIds, ['first_step']);
   assert.equal(saved.data.achievements?.unlockedAt.first_step, 1766102400000);
@@ -4567,7 +4567,7 @@ test('v3.9.0 SaveManager persists WorldGen v7, weatherState, and activeFoodBuffs
     ],
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.worldGenVersion, 7);
   assert.equal(saved.data.weatherState?.type, 'storm');
   assert.equal(saved.data.activeFoodBuffs?.length, 1);
@@ -4659,7 +4659,7 @@ test('v4.0.0 Final release preserves backward compatibility for legacy v0.3.3 an
     ],
   });
 
-  assert.equal(savedV4.data.metadata.gameVersion, '4.6.3');
+  assert.equal(savedV4.data.metadata.gameVersion, '4.6.4');
   assert.equal(savedV4.data.metadata.worldGenVersion, 7);
 
   // Simulate a v3.9.0 JSON backup file imported into v4.0.0 (collision-free rename)
@@ -4771,7 +4771,7 @@ test('v4.2.0 SaveManager persists WorldGen v8, outerRealmsUnlocked, worldPlayabl
     worldPlayableBounds: generatedV8.result.worldPlayableBounds,
   });
 
-  assert.equal(savedLocked.data.metadata.gameVersion, '4.6.3');
+  assert.equal(savedLocked.data.metadata.gameVersion, '4.6.4');
   assert.equal(savedLocked.data.metadata.worldGenVersion, 8);
   assert.equal(savedLocked.data.outerRealmsUnlocked, false);
   assert.deepEqual(savedLocked.data.worldPlayableBounds, { innerMinX: 400, innerMaxX: 1200 });
@@ -4881,7 +4881,7 @@ test('v4.3.0 SaveManager persists WorldGen v9, Deep Abyss gear/ores, and enter_d
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.worldGenVersion, 9);
   assert.deepEqual(saved.data.achievements?.unlockedIds, [
     'enter_deep_abyss',
@@ -4955,7 +4955,7 @@ test('v4.4.0 SaveManager persists WorldGen v10, DungeonGenerator v5 (6 Biome Dun
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
   assert.equal(saved.data.metadata.worldGenVersion, 10);
   assert.equal(saved.data.metadata.dungeonVersion, 5);
   assert.deepEqual(saved.data.dungeonProgress?.unlockedDungeonIds, [
@@ -5030,7 +5030,7 @@ test('v4.5.0 SaveManager persists biome potion buff fields and new signature dro
     },
   });
 
-  assert.equal(saved.data.metadata.gameVersion, '4.6.3');
+  assert.equal(saved.data.metadata.gameVersion, '4.6.4');
 
   const loaded = await manager.loadGame('world_v450_ai_biomes');
   assert.ok(loaded);
@@ -5074,7 +5074,7 @@ test('v4.5.0 SaveManager persists biome potion buff fields and new signature dro
   });
   const loadedB = await manager.loadGame('world_v450_ai_biomes_b');
   assert.ok(loadedB);
-  assert.equal(savedB.data.metadata.gameVersion, '4.6.3');
+  assert.equal(savedB.data.metadata.gameVersion, '4.6.4');
   const buffsB = normalizeLifeSystemsSaveData(loadedB.data.lifeSystems).activeFoodBuffs ?? [];
   assert.equal(buffsB.length, 2);
   assert.equal(buffsB.find((b) => b.itemId === 'potion_astral_feather')?.lowGravity, true);

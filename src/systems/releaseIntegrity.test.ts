@@ -19,8 +19,8 @@ import { BIOME_POTION_IDS } from './biomeMechanicsLogic';
 import { ALL_ENEMY_BEHAVIOR_ARCHETYPES } from './enemyBehaviorLogic';
 import { SIGNATURE_DROP_TABLE } from './signatureDropLogic';
 
-test('v4.6.3 Release Gate: GAME_VERSION is 4.6.3', () => {
-  assert.equal(GAME_VERSION, '4.6.3');
+test('v4.6.4 Release Gate: GAME_VERSION is 4.6.4', () => {
+  assert.equal(GAME_VERSION, '4.6.4');
 });
 
 test('v4.3.0 Release Gate: all 16 x 3/3 armor set families are complete, valid, and grant set bonuses', () => {

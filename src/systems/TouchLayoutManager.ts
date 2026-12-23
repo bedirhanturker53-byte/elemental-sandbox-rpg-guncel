@@ -84,8 +84,8 @@ export const TOUCH_CONTROL_GROUP_META: Readonly<Record<TouchControlGroupId, Touc
       shortLabel: 'Mod/Atıl',
       supportsOrientation: true,
       supportsBottomCenterPin: false,
-      baseWidth: 230,
-      baseHeight: 36,
+      baseWidth: 215,
+      baseHeight: 32,
     }),
     actions: Object.freeze({
       id: 'actions',
@@ -154,11 +154,11 @@ export function createPresetTouchLayout(preset: TouchLayoutPresetId): TouchLayou
       version: 1,
       preset: 'compact_phone',
       groups: {
-        joystick: { x: 0.1, y: 0.77, scale: 0.84, opacity: 0.88 },
-        spells: { x: 0.93, y: 0.44, scale: 0.85, opacity: 0.88, orientation: 'vertical' },
-        modes: { x: 0.77, y: 0.65, scale: 0.82, opacity: 0.88, orientation: 'horizontal' },
-        actions: { x: 0.85, y: 0.8, scale: 0.88, opacity: 0.92 },
-        hotbar: { x: 0.48, y: 0.93, scale: 0.84, opacity: 0.94, pinnedBottomCenter: true },
+        joystick: { x: 0.1, y: 0.76, scale: 0.84, opacity: 0.88 },
+        spells: { x: 0.92, y: 0.42, scale: 0.85, opacity: 0.88, orientation: 'vertical' },
+        modes: { x: 0.74, y: 0.61, scale: 0.82, opacity: 0.88, orientation: 'horizontal' },
+        actions: { x: 0.83, y: 0.79, scale: 0.88, opacity: 0.92 },
+        hotbar: { x: 0.48, y: 0.9, scale: 0.84, opacity: 0.94, pinnedBottomCenter: true },
       },
     };
   }
@@ -168,11 +168,11 @@ export function createPresetTouchLayout(preset: TouchLayoutPresetId): TouchLayou
       version: 1,
       preset: 'left_handed',
       groups: {
-        joystick: { x: 0.89, y: 0.79, scale: 1.0, opacity: 0.92 },
-        spells: { x: 0.14, y: 0.56, scale: 0.95, opacity: 0.92, orientation: 'horizontal' },
-        modes: { x: 0.16, y: 0.67, scale: 0.92, opacity: 0.92, orientation: 'horizontal' },
-        actions: { x: 0.15, y: 0.81, scale: 1.0, opacity: 0.95 },
-        hotbar: { x: 0.5, y: 0.93, scale: 0.95, opacity: 0.96, pinnedBottomCenter: true },
+        joystick: { x: 0.89, y: 0.77, scale: 0.96, opacity: 0.92 },
+        spells: { x: 0.14, y: 0.48, scale: 0.92, opacity: 0.92, orientation: 'horizontal' },
+        modes: { x: 0.17, y: 0.62, scale: 0.9, opacity: 0.92, orientation: 'horizontal' },
+        actions: { x: 0.15, y: 0.78, scale: 0.96, opacity: 0.95 },
+        hotbar: { x: 0.5, y: 0.9, scale: 0.94, opacity: 0.96, pinnedBottomCenter: true },
       },
     };
   }
@@ -181,11 +181,11 @@ export function createPresetTouchLayout(preset: TouchLayoutPresetId): TouchLayou
     version: 1,
     preset: 'default',
     groups: {
-      joystick: { x: 0.11, y: 0.79, scale: 1.0, opacity: 0.92 },
-      spells: { x: 0.86, y: 0.56, scale: 0.95, opacity: 0.92, orientation: 'horizontal' },
-      modes: { x: 0.84, y: 0.67, scale: 0.92, opacity: 0.92, orientation: 'horizontal' },
-      actions: { x: 0.85, y: 0.81, scale: 1.0, opacity: 0.95 },
-      hotbar: { x: 0.5, y: 0.93, scale: 0.95, opacity: 0.96, pinnedBottomCenter: true },
+      joystick: { x: 0.11, y: 0.77, scale: 0.96, opacity: 0.92 },
+      spells: { x: 0.86, y: 0.48, scale: 0.92, opacity: 0.92, orientation: 'horizontal' },
+      modes: { x: 0.83, y: 0.62, scale: 0.9, opacity: 0.92, orientation: 'horizontal' },
+      actions: { x: 0.85, y: 0.78, scale: 0.96, opacity: 0.95 },
+      hotbar: { x: 0.5, y: 0.9, scale: 0.94, opacity: 0.96, pinnedBottomCenter: true },
     },
   };
 }
@@ -442,7 +442,15 @@ export class TouchLayoutManager {
         return createPresetTouchLayout('default');
       }
       const parsed: unknown = JSON.parse(raw);
-      return sanitizeTouchLayoutConfig(parsed);
+      const sanitized = sanitizeTouchLayoutConfig(parsed);
+      if (
+        sanitized.preset === 'default' ||
+        sanitized.preset === 'compact_phone' ||
+        sanitized.preset === 'left_handed'
+      ) {
+        return createPresetTouchLayout(sanitized.preset);
+      }
+      return sanitized;
     } catch (err: unknown) {
       this.logger.capture('TouchLayoutManager.load', err);
       return createPresetTouchLayout('default');

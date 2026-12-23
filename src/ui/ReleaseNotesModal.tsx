@@ -202,13 +202,26 @@ const FINAL_FEATURE_CARDS: readonly FeatureHighlightCard[] = [
     id: 'hud-touch-editor-v463',
     icon: '🎛️',
     title: 'Telefon/Tablet HUD & Kontrol Düzeni Editörü',
-    badge: 'v4.6.3 YENİ',
+    badge: 'v4.6.3',
     accentHex: '#f59e0b',
     summary:
       'Telefon, tablet ve masaüstü için ayrıştırılmış çakışmasız HUD kademeleri, katlanabilir eğitim çubuğu, %65–%115 küresel arayüz ölçeği ve sürükle-bırak dokunmatik düzen editörü.',
     bullets: [
       '5 kontrol grubunu (Joystick, 4’lü Büyü, Mod/Atıl, Saldır/Özel/Zıpla, Hotbar) ekranın her yerine taşıyın; boyut (0.6x–1.4x), saydamlık (%30–%100), Yatay/Dikey büyü dizilimi ve 3 hazır profille (Varsayılan / Kompakt Telefon / Solak) kaydedin',
       '100dvh kesin sınır kilidiyle tablet ve telefonda alt kontroller asla ekran dışına taşmaz; eğitim kutusu tek satıra daraltılabilir ve tablet haritası kompakt S boyutunda açılır',
+    ],
+  },
+  {
+    id: 'mobile-tablet-polish-v464',
+    icon: '📐',
+    title: 'Telefon Sağ Alt & Tablet Üst/Alt İnce Ayarı',
+    badge: 'v4.6.4 YENİ',
+    accentHex: '#22d3ee',
+    summary:
+      'Telefonlarda tek satır kompakt Mod/Atıl çubuğu ile Büyü–Mod çakışması giderildi; tabletlerde üst bar taşması ve alt kenar boşlukları iyileştirildi.',
+    bullets: [
+      'Serbest / Kaz-Saldır / ATIL butonları telefonda tek satırda (flex-nowrap) sabitlenir ve 4’lü büyü çubuğuyla arasında en az 12px net boşluk bırakır; kayıtlı hazır profiller otomatik güncellenir',
+      'Tabletlerde üst sağ kısayollar kompakt ☰ Menü çekmecesinde toplanır (PT / Ses / Duraklat asla kesilmez) ve alt kontroller için ferah alt kenar boşluğu eklenir',
     ],
   },
 ];
@@ -223,10 +236,10 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
     <RpgModalShell
       testId="release-notes-modal"
       closeBtnTestId="release-notes-close-btn"
-      title="v4.6.3 — Telefon/Tablet HUD & Özel Kontrol Editörü"
-      subtitle="Elemental Sandbox RPG v4.6.3 · Çakışmasız 3 Kademeli HUD, %65–%115 Arayüz Ölçeği & 5 Gruplu Sürükle-Bırak Kontrol Editörü · Kapatmak için Esc"
-      accentHex="#f59e0b"
-      icon={<span className="font-mono text-sm font-black text-[#fde68a]">🎛️</span>}
+      title="v4.6.4 — Telefon & Tablet Yerleşim İnce Ayarı"
+      subtitle="Elemental Sandbox RPG v4.6.4 · Tek Satır Mod/Atıl, Çakışmasız Büyü Boşluğu & Kompakt Tablet Üst Çubuğu · Kapatmak için Esc"
+      accentHex="#22d3ee"
+      icon={<span className="font-mono text-sm font-black text-[#a5f3fc]">📐</span>}
       maxWidthClass="max-w-3xl"
       heightClass="max-h-[92dvh]"
       zIndexClass="z-50"
@@ -235,7 +248,7 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9fb2cf]">
           <span>
-            Eski v0.3.3 – v4.6.2 kayıtların ve .json yedeklerin sıfır veri kaybıyla açılır.
+            Eski v0.3.3 – v4.6.3 kayıtların ve .json yedeklerin sıfır veri kaybıyla açılır.
           </span>
           <button
             type="button"
@@ -248,19 +261,19 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
         </div>
       }
     >
-      <div className="mb-3 border border-[#b45309] bg-[#241808] px-3 py-2 text-xs text-[#cbd8eb]">
+      <div className="mb-3 border border-[#0e7490] bg-[#0c1f29] px-3 py-2 text-xs text-[#cbd8eb]">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-extrabold text-[#fde68a]">
-            ✦ Elemental Sandbox RPG v4.6.3 — Telefon/Tablet HUD &amp; Kontrol Düzeni Editörü
+          <span className="font-extrabold text-[#a5f3fc]">
+            ✦ Elemental Sandbox RPG v4.6.4 — Telefon &amp; Tablet Yerleşim İnce Ayarı
           </span>
-          <span className="border border-[#f59e0b]/60 bg-[#36230a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#fef3c7]">
-            3 Kademeli HUD · 5 Grup Editör · %65–%115 Ölçek
+          <span className="border border-[#22d3ee]/60 bg-[#0d2c3a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#cffafe]">
+            Tek Satır Modlar · Tablet ☰ Menü · Alt Boşluk
           </span>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-[#d6e2f2]">
-          Telefon ve tablet ekranlarında çakışan HUD panelleri ve ekran dışına taşan alt kontroller
-          giderildi. Ayarlar veya Duraklat menüsünden &quot;🎛️ Kontrol Düzenini Özelleştir&quot; ile
-          tüm dokunmatik grupları ve hotbar&apos;ı sürükleyip boyut/saydamlık ayarlayabilirsin.
+          Telefonlarda büyü çubuğu ile Serbest / Kaz-Saldır / ATIL butonları arasındaki çakışma
+          giderildi; tabletlerde üst sağ Playtest / Ses / Duraklat butonlarının taşması engellendi
+          ve alt dokunmatik kontroller ekran kenarından ferahça yukarı alındı.
         </p>
       </div>
 

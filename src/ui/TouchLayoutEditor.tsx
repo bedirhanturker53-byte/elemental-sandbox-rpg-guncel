@@ -137,7 +137,7 @@ export function TouchLayoutEditor({
         hotbar: {
           ...prev.groups.hotbar,
           pinnedBottomCenter: nextPinned,
-          ...(nextPinned ? { x: 0.5, y: 0.93 } : {}),
+          ...(nextPinned ? { x: 0.5, y: 0.9 } : {}),
         },
       },
     }));
@@ -154,7 +154,8 @@ export function TouchLayoutEditor({
     const effScale = getGroupEffectiveScale(groupId, g);
     const est = getTouchGroupEstimatedSize(groupId, g, effScale);
     const normX = groupId === 'hotbar' && g.pinnedBottomCenter ? 0.5 : g.x;
-    const normY = groupId === 'hotbar' && g.pinnedBottomCenter ? 0.93 : g.y;
+    const normY = groupId === 'hotbar' && g.pinnedBottomCenter ? 0.9 : g.y;
+    const bottomInset = viewportWidth >= 900 && viewportHeight >= 500 ? 24 : 12;
     const pos = computeClampedScreenPosition(
       normX,
       normY,
@@ -162,7 +163,7 @@ export function TouchLayoutEditor({
       viewportHeight,
       est.width,
       est.height,
-      EDITOR_SAFE_INSETS
+      { ...EDITOR_SAFE_INSETS, bottom: bottomInset }
     );
     return { pos, effScale };
   };

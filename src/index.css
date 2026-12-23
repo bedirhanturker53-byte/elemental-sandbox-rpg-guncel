@@ -486,6 +486,12 @@
   height: 2.375rem;
 }
 
+.safe-area-bottom-tablet {
+  bottom: max(0.875rem, calc(env(safe-area-inset-bottom) + 0.5rem));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
 .touch-editor-grid {
   background-color: rgba(6, 11, 22, 0.72);
   background-image:

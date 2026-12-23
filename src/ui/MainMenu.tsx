@@ -461,7 +461,7 @@ export function MainMenu({
               <button
                 type="button"
                 data-testid="menu-release-notes-btn"
-                title="v4.6.3 Yenilikler ve Rehber penceresini aç"
+                title="v4.6.4 Yenilikler ve Rehber penceresini aç"
                 onClick={(event) => {
                   event.currentTarget.blur();
                   soundEngine.playSfx('ui_click', { fromUserGesture: true });
@@ -469,7 +469,7 @@ export function MainMenu({
                 }}
                 className="cursor-pointer border border-[#f2b749]/85 bg-[#271e0c] px-1.5 py-0.5 font-bold text-[#fde68a] transition-colors hover:border-[#fef08a] hover:bg-[#3a2c10] hover:text-white"
               >
-                ✦ v4.6.3
+                ✦ v4.6.4
               </button>
               <span>Dünya v10 · 15 Boss · Telefon/Tablet Özel Düzen</span>
             </div>

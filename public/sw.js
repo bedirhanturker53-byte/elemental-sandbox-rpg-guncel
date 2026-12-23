@@ -1,10 +1,10 @@
-/* Elemental Sandbox RPG — v4.6.3 Offline Service Worker
+/* Elemental Sandbox RPG — v4.6.4 Offline Service Worker
  * Network-first with versioned cache fallback for same-origin navigation & static assets.
  * Registered ONLY in production builds (never interferes with Vite dev / AI Studio preview).
  */
 
 const CACHE_PREFIX = 'elemental-rpg-';
-const CACHE_NAME = 'elemental-rpg-v4.6.3';
+const CACHE_NAME = 'elemental-rpg-v4.6.4';
 const CORE_ASSETS = [
   './',
   './index.html',

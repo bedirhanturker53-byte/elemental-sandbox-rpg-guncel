@@ -165,3 +165,106 @@ test('v4.6.3 TouchLayoutManager persists to elemental_rpg_touch_layout_v1, notif
   assert.equal(sanitized.groups.spells.opacity, MAX_TOUCH_GROUP_OPACITY);
   assert.equal(sanitized.groups.spells.orientation, 'horizontal');
 });
+
+test('v4.6.4 TouchLayoutManager guarantees >=12px clearance between spells, modes, and actions across phone viewports and upgrades stored non-custom presets automatically', () => {
+  const phoneViewports: ReadonlyArray<{ readonly w: number; readonly h: number }> = [
+    { w: 667, h: 375 },
+    { w: 844, h: 390 },
+    { w: 852, h: 393 },
+  ];
+  const phoneInsets = { top: 8, right: 8, bottom: 12, left: 8 };
+  const hudScale = 0.85;
+
+  const getGroupRect = (
+    layout: ReturnType<typeof createPresetTouchLayout>,
+    id: 'spells' | 'modes' | 'actions',
+    vp: { readonly w: number; readonly h: number }
+  ) => {
+    const g = layout.groups[id];
+    const vertical = g.orientation === 'vertical';
+    const baseW = id === 'spells' ? 158 : id === 'modes' ? 215 : 176;
+    const baseH = id === 'spells' ? 40 : id === 'modes' ? 32 : 68;
+    const w = (vertical ? baseH : baseW) * g.scale * hudScale;
+    const h = (vertical ? baseW : baseH) * g.scale * hudScale;
+    const pos = computeClampedScreenPosition(g.x, g.y, vp.w, vp.h, w, h, phoneInsets);
+    return {
+      left: pos.centerX - w / 2,
+      right: pos.centerX + w / 2,
+      top: pos.centerY - h / 2,
+      bottom: pos.centerY + h / 2,
+    };
+  };
+
+  for (const vp of phoneViewports) {
+    // Default and left_handed horizontal presets: spells strictly above modes by >= 12px, modes strictly above actions by >= 12px
+    for (const preset of ['default', 'left_handed'] as const) {
+      const layout = createPresetTouchLayout(preset);
+      const spells = getGroupRect(layout, 'spells', vp);
+      const modes = getGroupRect(layout, 'modes', vp);
+      const actions = getGroupRect(layout, 'actions', vp);
+
+      assert.ok(
+        modes.top - spells.bottom >= 12,
+        `${preset} on ${vp.w}x${vp.h}: expected >=12px gap between spells and modes, got ${(modes.top - spells.bottom).toFixed(1)}px`
+      );
+      assert.ok(
+        actions.top - modes.bottom >= 12,
+        `${preset} on ${vp.w}x${vp.h}: expected >=12px gap between modes and actions, got ${(actions.top - modes.bottom).toFixed(1)}px`
+      );
+    }
+
+    // Compact phone preset: vertical spells and single-row modes never intersect, with >= 12px horizontal or vertical separation
+    const compact = createPresetTouchLayout('compact_phone');
+    const cSpells = getGroupRect(compact, 'spells', vp);
+    const cModes = getGroupRect(compact, 'modes', vp);
+    const cActions = getGroupRect(compact, 'actions', vp);
+    const hGap = Math.max(cSpells.left - cModes.right, cModes.left - cSpells.right);
+    const vGap = Math.max(cModes.top - cSpells.bottom, cSpells.top - cModes.bottom);
+    assert.ok(
+      hGap >= 12 || vGap >= 12,
+      `compact_phone on ${vp.w}x${vp.h}: spells and modes must have >=12px separation (hGap=${hGap.toFixed(1)}, vGap=${vGap.toFixed(1)})`
+    );
+    assert.ok(
+      cActions.top - cModes.bottom >= 12,
+      `compact_phone on ${vp.w}x${vp.h}: modes and actions must have >=12px vertical gap`
+    );
+  }
+
+  // Stored legacy preset (not 'custom') seamlessly upgrades to latest v4.6.4 preset coordinates on load
+  const storage = createMemoryStorage();
+  const logger = new ErrorLogger();
+  storage.setItem(
+    TOUCH_LAYOUT_STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      preset: 'default',
+      groups: {
+        joystick: { x: 0.11, y: 0.82, scale: 1, opacity: 0.92 },
+        spells: { x: 0.84, y: 0.54, scale: 0.95, opacity: 0.92, orientation: 'horizontal' },
+        modes: { x: 0.82, y: 0.66, scale: 0.95, opacity: 0.92, orientation: 'horizontal' },
+        actions: { x: 0.84, y: 0.82, scale: 1, opacity: 0.94 },
+        hotbar: { x: 0.5, y: 0.92, scale: 0.95, opacity: 0.96, pinnedBottomCenter: true },
+      },
+    })
+  );
+  const upgraded = new TouchLayoutManager(storage, logger).getLayout();
+  assert.deepEqual(upgraded, DEFAULT_TOUCH_LAYOUT);
+
+  // Stored custom manual layout is preserved verbatim without being overwritten by preset defaults
+  storage.setItem(
+    TOUCH_LAYOUT_STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      preset: 'custom',
+      groups: {
+        ...DEFAULT_TOUCH_LAYOUT.groups,
+        spells: { x: 0.55, y: 0.33, scale: 1.1, opacity: 0.8, orientation: 'horizontal' },
+      },
+    })
+  );
+  const customLoaded = new TouchLayoutManager(storage, logger).getLayout();
+  assert.equal(customLoaded.preset, 'custom');
+  assert.equal(customLoaded.groups.spells.x, 0.55);
+  assert.equal(customLoaded.groups.spells.y, 0.33);
+});
+

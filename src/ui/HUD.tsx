@@ -250,6 +250,7 @@ export function HUD({
     hudDeviceTier ?? (isCompactViewport ? 'phone' : 'desktop');
   const isPhone = resolvedTier === 'phone';
   const isTablet = resolvedTier === 'tablet';
+  const useCompactTopMenu = isPhone || isTablet || isCompactViewport;
 
   useEffect(() => {
     let hideTimer: number | null = null;
@@ -493,7 +494,7 @@ export function HUD({
               </div>
               {!isPhone && !isTablet && (
                 <span className="whitespace-nowrap text-[10.5px] text-[#9fb2cf]">
-                  Elemental Sandbox RPG · v4.6.3
+                  Elemental Sandbox RPG · v4.6.4
                 </span>
               )}
               {!isPhone && !isTablet && snapshot.activeTitleName && (
@@ -1165,7 +1166,7 @@ export function HUD({
             </div>
           )}
 
-          {snapshot.state === 'PLAYING' && isCompactViewport && (
+          {snapshot.state === 'PLAYING' && useCompactTopMenu && (
             <button
               type="button"
               tabIndex={-1}
@@ -1176,7 +1177,9 @@ export function HUD({
                 event.currentTarget.blur();
                 setMobileMenuOpen((prev) => !prev);
               }}
-              className={`rpg-btn pointer-events-auto relative flex h-9 cursor-pointer items-center justify-center gap-1.5 px-2.5 font-mono text-[11px] font-bold tracking-wider whitespace-nowrap ${
+              className={`rpg-btn pointer-events-auto relative flex cursor-pointer items-center justify-center gap-1.5 px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
+                isTablet ? 'h-8' : 'h-9'
+              } ${
                 mobileMenuOpen
                   ? 'border-[#f2b749] bg-[#1f6b62] text-[#f8fafc]'
                   : 'text-[#fde68a] hover:border-[#f2b749]'
@@ -1191,7 +1194,7 @@ export function HUD({
             </button>
           )}
 
-          {snapshot.state === 'PLAYING' && !isCompactViewport && (
+          {snapshot.state === 'PLAYING' && !useCompactTopMenu && (
             <nav
               aria-label="Oyun Kısayol Çubuğu"
               className="rpg-panel-hud pointer-events-auto flex h-9 items-center gap-0.5 px-1"
@@ -1400,7 +1403,9 @@ export function HUD({
               aria-label="DevTools Panelini Aç veya Kapat"
               title={`DevTools (${devLabel})`}
               onClick={onToggleDevTools}
-              className={`rpg-btn pointer-events-auto flex h-9 cursor-pointer items-center justify-center px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
+              className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
+                isTablet ? 'h-8' : 'h-9'
+              } ${
                 isDevToolsOpen
                   ? 'border-[#f2b749] bg-[#1f6b62] text-[#f8fafc]'
                   : errorCount > 0
@@ -1421,7 +1426,9 @@ export function HUD({
               aria-label="Playtest & Oto-Test Eklentisini Aç veya Kapat"
               title="Playtest & Oto-Test Çekmecesi"
               onClick={onTogglePlaytest}
-              className={`rpg-btn pointer-events-auto flex h-9 cursor-pointer items-center justify-center gap-1 px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
+              className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center gap-1 px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
+                isTablet ? 'h-8' : 'h-9'
+              } ${
                 isPlaytestOpen
                   ? 'border-[#4ade80] bg-[#143322] text-[#bbf7d0]'
                   : snapshot.playtest?.autoBotEnabled
@@ -1430,7 +1437,7 @@ export function HUD({
               }`}
             >
               <span>🧪</span>
-              <span>{isCompactViewport ? 'PT' : 'Playtest'}</span>
+              <span>{useCompactTopMenu ? 'PT' : 'Playtest'}</span>
               {snapshot.playtest?.autoBotEnabled && (
                 <span className="inline-block h-1.5 w-1.5 bg-[#4ade80]" aria-hidden="true" />
               )}
@@ -1445,7 +1452,9 @@ export function HUD({
             aria-label={muted ? 'Sesi Aç' : 'Sesi Kapat'}
             title={muted ? 'Sesi Aç' : 'Sesi Kapat'}
             onClick={onToggleMute}
-            className={`rpg-btn pointer-events-auto flex h-9 w-8 cursor-pointer items-center justify-center font-mono text-xs ${
+            className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center font-mono text-xs ${
+              isTablet ? 'h-8 w-8' : 'h-9 w-8'
+            } ${
               muted
                 ? 'border-[#ef4444] bg-[#2f1016]/95 text-[#fca5a5]'
                 : 'text-[#bae6fd]'
@@ -1460,13 +1469,15 @@ export function HUD({
             aria-label="Duraklat"
             title={`Duraklat (${pauseLabel})`}
             onClick={onTogglePause}
-            className="rpg-btn pointer-events-auto flex h-9 w-9 cursor-pointer items-center justify-center text-[#e7eef8] hover:border-[#f2b749] hover:text-[#f2b749]"
+            className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center text-[#e7eef8] hover:border-[#f2b749] hover:text-[#f2b749] ${
+              isTablet ? 'h-8 w-8' : 'h-9 w-9'
+            }`}
           >
             <PauseIcon />
           </button>
 
-          {/* Compact Mobile Menu Drawer */}
-          {snapshot.state === 'PLAYING' && isCompactViewport && mobileMenuOpen && (
+          {/* Compact Phone & Tablet Menu Drawer */}
+          {snapshot.state === 'PLAYING' && useCompactTopMenu && mobileMenuOpen && (
             <nav
               aria-label="Mobil Oyun Menüsü"
               data-testid="hud-mobile-menu-drawer"
@@ -1545,10 +1556,23 @@ export function HUD({
                   setMobileMenuOpen(false);
                   onToggleSpellbook(e);
                 }}
-                className="col-span-2 cursor-pointer border border-[#38bdf8] bg-[#0e263b] px-2 py-2 font-mono text-[11px] font-bold text-[#bae6fd] hover:border-[#f2b749] hover:text-white"
+                className={`${onToggleAchievements ? '' : 'col-span-2'} cursor-pointer border border-[#38bdf8] bg-[#0e263b] px-2 py-2 font-mono text-[11px] font-bold text-[#bae6fd] hover:border-[#f2b749] hover:text-white`}
               >
-                📖 Büyü Kitabı (B)
+                📖 Büyü Kitabı
               </button>
+              {onToggleAchievements && (
+                <button
+                  type="button"
+                  data-testid="mobile-menu-achievements"
+                  onClick={(e) => {
+                    setMobileMenuOpen(false);
+                    onToggleAchievements(e);
+                  }}
+                  className="cursor-pointer border border-[#f59e0b] bg-[#2b1f09] px-2 py-2 font-mono text-[11px] font-bold text-[#fde68a] hover:border-[#fef08a] hover:text-white"
+                >
+                  🏆 Başarımlar ({snapshot.achievements.unlockedIds.length}/{TOTAL_ACHIEVEMENTS})
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="mobile-menu-help"
@@ -2064,7 +2088,7 @@ export function HUD({
                 viewportHeight,
                 hotbarEstSize.width,
                 hotbarEstSize.height,
-                { top: 10, right: 10, bottom: 10, left: 10 }
+                { top: 10, right: 12, bottom: isTablet ? 24 : 12, left: 12 }
               )
             : null;
         return (
@@ -2078,7 +2102,7 @@ export function HUD({
                   isPhone || isCompactViewport
                     ? 'safe-area-bottom gap-0.5'
                     : isTablet
-                      ? 'safe-area-bottom gap-1'
+                      ? 'safe-area-bottom-tablet gap-1'
                       : 'safe-area-bottom-wide gap-1.5'
                 }`
           }
