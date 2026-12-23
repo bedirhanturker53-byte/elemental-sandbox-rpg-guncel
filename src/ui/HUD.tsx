@@ -3,7 +3,12 @@ import { assetRegistry } from '../assets/AssetRegistry';
 import { eventBus, type KeyBindings, type UISnapshot } from '../core/EventBus';
 import { formatGameClock } from '../core/GameManager';
 import { formatKeyCodeLabel } from '../core/SettingsManager';
-import type { ActiveInputMode } from '../systems/touchInputLogic';
+import type { ActiveInputMode, HudDeviceTier } from '../systems/touchInputLogic';
+import {
+  computeClampedScreenPosition,
+  getTouchGroupEstimatedSize,
+  type TouchLayoutConfig,
+} from '../systems/TouchLayoutManager';
 import { TOTAL_ACHIEVEMENTS } from '../data/AchievementRegistry';
 import { getBiomeById, getElementById } from '../data/ElementRegistry';
 import { getGemById } from '../data/GemRegistry';
@@ -109,6 +114,10 @@ interface HUDProps {
   readonly muted: boolean;
   readonly activeInputMode: ActiveInputMode;
   readonly isCompactViewport: boolean;
+  readonly hudDeviceTier?: HudDeviceTier;
+  readonly touchLayout?: TouchLayoutConfig;
+  readonly viewportWidth?: number;
+  readonly viewportHeight?: number;
   readonly devToolsEnabled: boolean;
   readonly isDevToolsOpen: boolean;
   readonly playtestPluginEnabled?: boolean;
@@ -193,6 +202,10 @@ export function HUD({
   muted,
   activeInputMode,
   isCompactViewport,
+  hudDeviceTier,
+  touchLayout,
+  viewportWidth = 1280,
+  viewportHeight = 720,
   devToolsEnabled,
   isDevToolsOpen,
   playtestPluginEnabled = false,
@@ -226,12 +239,17 @@ export function HUD({
   onOpenSettings,
 }: HUDProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [tutorialCollapsed, setTutorialCollapsed] = useState(false);
   const [levelUpBanner, setLevelUpBanner] = useState<{
     readonly level: number;
     readonly statPointsGained: number;
   } | null>(null);
   const difficultyProfile = getDifficultyProfile(snapshot.difficulty);
   const isTouchMode = activeInputMode === 'touch';
+  const resolvedTier: HudDeviceTier =
+    hudDeviceTier ?? (isCompactViewport ? 'phone' : 'desktop');
+  const isPhone = resolvedTier === 'phone';
+  const isTablet = resolvedTier === 'tablet';
 
   useEffect(() => {
     let hideTimer: number | null = null;
@@ -416,23 +434,32 @@ export function HUD({
     <>
       <header
         data-hud-scale={hudScale.toFixed(2)}
+        data-hud-tier={resolvedTier}
         data-input-mode={activeInputMode}
         data-compact-hud={isCompactViewport ? 'true' : 'false'}
         className={`pointer-events-none fixed inset-x-0 top-0 z-10 flex items-start justify-between select-none ${
-          isCompactViewport ? 'safe-area-hud gap-1.5' : 'safe-area-hud-wide gap-2'
+          isPhone || isCompactViewport
+            ? 'safe-area-hud gap-1'
+            : isTablet
+              ? 'safe-area-hud gap-1.5'
+              : 'safe-area-hud-wide gap-2'
         }`}
       >
         <div
-          className={`flex flex-col items-start ${isCompactViewport ? 'gap-1' : 'gap-2'}`}
+          className={`flex flex-col items-start ${isPhone || isTablet ? 'gap-1' : 'gap-2'}`}
           style={
-            hudScale !== 1 && !isCompactViewport
+            hudScale !== 1
               ? { transform: `scale(${hudScale})`, transformOrigin: 'top left' }
               : undefined
           }
         >
           <div
             className={`rpg-panel-hud flex items-center ${
-              isCompactViewport ? 'gap-2 px-2 py-1' : 'gap-2.5 px-2.5 py-1.5'
+              isPhone
+                ? 'gap-1.5 px-1.5 py-0.5'
+                : isTablet
+                  ? 'gap-2 px-2 py-1'
+                  : 'gap-2.5 px-2.5 py-1.5'
             }`}
           >
             <ElementalCrestIcon />
@@ -441,7 +468,7 @@ export function HUD({
                 <h1
                   data-testid="hud-world-name"
                   className={`${
-                    isCompactViewport ? 'max-w-28 text-xs' : 'max-w-44 text-sm'
+                    isPhone ? 'max-w-24 text-[11px]' : isTablet ? 'max-w-36 text-xs' : 'max-w-44 text-sm'
                   } truncate whitespace-nowrap font-extrabold tracking-wide text-[#f4f7fb] [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]`}
                 >
                   {snapshot.worldName || 'Kadim Dünya'}
@@ -455,7 +482,7 @@ export function HUD({
                     color:
                       difficultyProfile.id === 'expert' ? '#fde047' : difficultyProfile.badgeColor,
                   }}
-                  className={`border px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider uppercase ${
+                  className={`border px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider uppercase ${
                     difficultyProfile.id === 'expert'
                       ? 'bg-[#361113]/95 shadow-[0_0_8px_rgba(249,115,22,0.35)]'
                       : 'bg-[#0b1322]'
@@ -464,12 +491,12 @@ export function HUD({
                   {difficultyProfile.id === 'expert' ? '🔥 UZMAN' : difficultyProfile.name}
                 </span>
               </div>
-              {!isCompactViewport && (
+              {!isPhone && !isTablet && (
                 <span className="whitespace-nowrap text-[10.5px] text-[#9fb2cf]">
-                  Elemental Sandbox RPG · v4.6.2
+                  Elemental Sandbox RPG · v4.6.3
                 </span>
               )}
-              {!isCompactViewport && snapshot.activeTitleName && (
+              {!isPhone && !isTablet && snapshot.activeTitleName && (
                 <span
                   data-testid="hud-active-title"
                   style={{
@@ -489,7 +516,7 @@ export function HUD({
             <div
               role="status"
               data-testid="hud-autosave-indicator"
-              className="flex items-center gap-1.5 border border-[#10b981] bg-[#0b261f]/95 px-2.5 py-1 font-mono text-[10.5px] font-bold text-[#a7f3d0] shadow-[0_3px_0_rgba(6,10,18,0.75)]"
+              className="flex items-center gap-1.5 border border-[#10b981] bg-[#0b261f]/95 px-2 py-0.5 font-mono text-[10px] font-bold text-[#a7f3d0] shadow-[0_3px_0_rgba(6,10,18,0.75)]"
             >
               <span aria-hidden="true">💾</span>
               <span>Otomatik Kaydedildi</span>
@@ -501,22 +528,24 @@ export function HUD({
               aria-label="Karakter Durumu"
               data-testid="hud-vitals"
               className={`rpg-panel-hud ${
-                isCompactViewport ? 'w-48 p-1.5' : 'w-64 p-2.5'
+                isPhone ? 'w-40 p-1.5' : isTablet ? 'w-48 p-2' : 'w-64 p-2.5'
               } text-[#e7eef8]`}
             >
               {/* Level Medallion + XP Header */}
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
+              <div className="mb-1 flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1">
                   <span
                     data-testid="hud-level"
-                    className="border border-[#f2b749] bg-gradient-to-b from-[#4a340f] to-[#2b1d07] px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-[#fef08a] shadow-[inset_0_1px_0_rgba(254,240,138,0.3)]"
+                    className={`border border-[#f2b749] bg-gradient-to-b from-[#4a340f] to-[#2b1d07] font-mono font-extrabold text-[#fef08a] shadow-[inset_0_1px_0_rgba(254,240,138,0.3)] ${
+                      isPhone ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'
+                    }`}
                   >
                     ★ Sv.{combat.level}
                   </span>
                   {combat.godModeEnabled && (
                     <span
                       data-testid="hud-god-badge"
-                      className="border border-[#c084fc] bg-[#2a1242] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#e9d5ff]"
+                      className="border border-[#c084fc] bg-[#2a1242] px-1 py-0.5 font-mono text-[9px] font-bold text-[#e9d5ff]"
                     >
                       GOD
                     </span>
@@ -524,22 +553,24 @@ export function HUD({
                   {combat.unspentStatPoints > 0 && (
                     <span
                       data-testid="hud-unspent-points"
-                      className="border border-[#34d399] bg-[#0d2e24] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#6ee7b7]"
+                      className="border border-[#34d399] bg-[#0d2e24] px-1 py-0.5 font-mono text-[9px] font-bold text-[#6ee7b7]"
                     >
-                      +{combat.unspentStatPoints} Stat (I)
+                      +{combat.unspentStatPoints}
                     </span>
                   )}
                 </div>
                 <span
                   data-testid="hud-xp-value"
-                  className="font-mono text-[10px] tabular-nums text-[#9fb2cf]"
+                  className={`font-mono tabular-nums text-[#9fb2cf] ${
+                    isPhone ? 'text-[9px]' : 'text-[10px]'
+                  }`}
                 >
-                  XP {combat.xp}/{combat.xpToNextLevel}
+                  {isPhone ? `${combat.xp}/${combat.xpToNextLevel}` : `XP ${combat.xp}/${combat.xpToNextLevel}`}
                 </span>
               </div>
 
               {/* XP Slim Bar */}
-              <div className="rpg-bar-track mb-2 h-1.5 w-full overflow-hidden">
+              <div className={`rpg-bar-track w-full overflow-hidden ${isPhone ? 'mb-1 h-1' : 'mb-1.5 h-1.5'}`}>
                 <div
                   className="rpg-bar-xp h-full transition-[width] duration-150"
                   style={{ width: `${xpPct}%` }}
@@ -547,14 +578,14 @@ export function HUD({
               </div>
 
               {/* HP Bar */}
-              <div className="mb-1.5">
-                <div className="mb-0.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
+              <div className={isPhone ? 'mb-1' : 'mb-1.5'}>
+                <div className={`mb-0.5 flex items-center justify-between font-mono tabular-nums ${isPhone ? 'text-[9px]' : 'text-[10px]'}`}>
                   <span className="font-bold text-[#fca5a5]">❤ CAN</span>
                   <span data-testid="hud-hp-value" className="font-bold text-[#f8fafc]">
-                    {combat.hp} / {combat.maxHealth}
+                    {combat.hp}/{combat.maxHealth}
                   </span>
                 </div>
-                <div className="rpg-bar-track h-2.5 w-full overflow-hidden border-[#5b212a]">
+                <div className={`rpg-bar-track w-full overflow-hidden border-[#5b212a] ${isPhone ? 'h-1.5' : isTablet ? 'h-2' : 'h-2.5'}`}>
                   <div
                     className="rpg-bar-hp h-full transition-[width] duration-150"
                     style={{ width: `${hpPct}%` }}
@@ -563,29 +594,31 @@ export function HUD({
               </div>
 
               {/* Mana Bar + Combat-Aware Regen Indicator */}
-              <div className="mb-2">
-                <div className="mb-0.5 flex items-center justify-between gap-1 font-mono text-[10px] tabular-nums">
-                  <div className="flex items-center gap-1.5">
+              <div className={isPhone ? 'mb-0.5' : 'mb-1.5'}>
+                <div className={`mb-0.5 flex items-center justify-between gap-1 font-mono tabular-nums ${isPhone ? 'text-[9px]' : 'text-[10px]'}`}>
+                  <div className="flex items-center gap-1">
                     <span className="font-bold text-[#93c5fd]">✦ MANA</span>
-                    <span
-                      data-testid="hud-mana-regen"
-                      data-in-combat={combat.inCombat ? 'true' : 'false'}
-                      className={`border px-1 text-[9px] font-semibold ${
-                        combat.inCombat
-                          ? 'border-[#b45309] bg-[#331f0a] text-[#fdba74]'
-                          : 'border-[#1e3a5f] bg-[#0c1e36] text-[#7dd3fc]'
-                      }`}
-                    >
-                      {combat.inCombat
-                        ? `Savaşta +${combat.manaRegenPerSec.toFixed(1)}/sn`
-                        : `+${combat.manaRegenPerSec.toFixed(1)}/sn`}
-                    </span>
+                    {!isPhone && (
+                      <span
+                        data-testid="hud-mana-regen"
+                        data-in-combat={combat.inCombat ? 'true' : 'false'}
+                        className={`border px-1 text-[8.5px] font-semibold ${
+                          combat.inCombat
+                            ? 'border-[#b45309] bg-[#331f0a] text-[#fdba74]'
+                            : 'border-[#1e3a5f] bg-[#0c1e36] text-[#7dd3fc]'
+                        }`}
+                      >
+                        {combat.inCombat
+                          ? `+${combat.manaRegenPerSec.toFixed(1)}/sn`
+                          : `+${combat.manaRegenPerSec.toFixed(1)}/sn`}
+                      </span>
+                    )}
                   </div>
                   <span data-testid="hud-mana-value" className="font-bold text-[#f8fafc]">
-                    {combat.mana} / {combat.maxMana}
+                    {combat.mana}/{combat.maxMana}
                   </span>
                 </div>
-                <div className="rpg-bar-track h-2.5 w-full overflow-hidden border-[#1d3a5c]">
+                <div className={`rpg-bar-track w-full overflow-hidden border-[#1d3a5c] ${isPhone ? 'h-1.5' : isTablet ? 'h-2' : 'h-2.5'}`}>
                   <div
                     className="rpg-bar-mana h-full transition-[width] duration-150"
                     style={{ width: `${manaPct}%` }}
@@ -595,8 +628,8 @@ export function HUD({
 
               {/* Breath Bar (v1.4.0 — visible only while submerged or breath < 100%) */}
               {(combat.isSubmerged || (combat.breathPercent ?? 100) < 100) && (
-                <div className="mb-2" data-testid="hud-breath-bar">
-                  <div className="mb-0.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
+                <div className={isPhone ? 'mt-1 mb-0.5' : 'mb-2'} data-testid="hud-breath-bar">
+                  <div className="mb-0.5 flex items-center justify-between font-mono text-[9.5px] tabular-nums">
                     <span className="font-bold text-[#67e8f9]">🫧 NEFES</span>
                     <span data-testid="hud-breath-value" className="font-bold text-[#e0f2fe]">
                       {(combat.waterBreathingRemainingMs ?? 0) > 0
@@ -604,7 +637,7 @@ export function HUD({
                         : `%${combat.breathPercent ?? 100}`}
                     </span>
                   </div>
-                  <div className="rpg-bar-track h-2 w-full overflow-hidden border-[#0284c7]">
+                  <div className="rpg-bar-track h-1.5 w-full overflow-hidden border-[#0284c7]">
                     <div
                       className={`h-full transition-[width] duration-150 ${
                         (combat.breathPercent ?? 100) <= 25
@@ -618,7 +651,7 @@ export function HUD({
               )}
 
               {/* Wallet Row: Gold / Silver / Copper & Ancient Tokens */}
-              {!isCompactViewport && (
+              {!isPhone && !isCompactViewport && (
                 <div
                   data-testid="hud-wallet"
                   data-copper={combat.wallet.copper}
@@ -1003,10 +1036,12 @@ export function HUD({
         </div>
 
         {/* TOP-CENTER CRISP WORLD BAR (Biome · Element · Layer · Clock · Weather) */}
-        {!isCompactViewport && (
+        {!isPhone && !isCompactViewport && (
           <div
             data-testid="hud-coords"
-            className="rpg-panel-hud pointer-events-none flex h-9 items-center gap-2 whitespace-nowrap px-3 font-mono text-[11px] tabular-nums text-[#e7eef8]"
+            className={`rpg-panel-hud pointer-events-none flex items-center whitespace-nowrap font-mono tabular-nums text-[#e7eef8] ${
+              isTablet ? 'h-8 gap-1.5 px-2 text-[10px]' : 'h-9 gap-2 px-3 text-[11px]'
+            }`}
             style={
               hudScale !== 1
                 ? { transform: `scale(${hudScale})`, transformOrigin: 'top center' }
@@ -1016,7 +1051,7 @@ export function HUD({
             <div className="flex items-center gap-1.5">
               <span
                 data-testid="hud-biome"
-                className="font-sans text-xs font-extrabold text-[#f8fafc]"
+                className={`font-sans font-extrabold text-[#f8fafc] ${isTablet ? 'text-[11px]' : 'text-xs'}`}
               >
                 {biomeDef.name}
               </span>
@@ -1049,7 +1084,7 @@ export function HUD({
                 snapshot.gameTime.isNight ? 'text-[#93c5fd]' : 'text-[#fde68a]'
               }`}
             >
-              {clockLabel} · {phaseLabel}
+              {isTablet ? clockLabel : `${clockLabel} · ${phaseLabel}`}
             </span>
 
             {(snapshot.worldLayer === 'surface' || snapshot.worldLayer === 'sky') && (
@@ -1062,12 +1097,12 @@ export function HUD({
                 }}
                 className="border bg-[#0b1322]/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide"
               >
-                {WEATHER_METADATA[snapshot.effectiveWeather].icon}{' '}
-                {WEATHER_METADATA[snapshot.effectiveWeather].label}
+                {WEATHER_METADATA[snapshot.effectiveWeather].icon}
+                {!isTablet && ` ${WEATHER_METADATA[snapshot.effectiveWeather].label}`}
               </span>
             )}
 
-            {snapshot.biomeEnvironmentBadge && (
+            {!isTablet && snapshot.biomeEnvironmentBadge && (
               <span
                 data-testid="hud-biome-env-badge"
                 title={snapshot.biomeEnvironmentBadge.detail}
@@ -1087,7 +1122,7 @@ export function HUD({
         <div
           className="relative flex items-center gap-1"
           style={
-            hudScale !== 1 && !isCompactViewport
+            hudScale !== 1
               ? { transform: `scale(${hudScale})`, transformOrigin: 'top right' }
               : undefined
           }
@@ -1310,9 +1345,11 @@ export function HUD({
                   }`}
                 >
                   <span aria-hidden="true">🏆</span>
-                  <span className="hidden sm:inline">
-                    {snapshot.achievements.unlockedIds.length}/{TOTAL_ACHIEVEMENTS}
-                  </span>
+                  {!isTablet && (
+                    <span className="hidden xl:inline">
+                      {snapshot.achievements.unlockedIds.length}/{TOTAL_ACHIEVEMENTS}
+                    </span>
+                  )}
                 </button>
               )}
 
@@ -1752,7 +1789,7 @@ export function HUD({
           </div>
         )}
 
-      {/* v3.4.2 Compact Non-Blocking Interactive Tutorial Card */}
+      {/* v4.6.3 Non-Overlapping Collapsible Interactive Tutorial Card */}
       {(() => {
         const activeTutorialStep =
           snapshot.state === 'PLAYING' && !isAnyModalOpen && !isDead && !hasActiveBoss
@@ -1773,104 +1810,151 @@ export function HUD({
           activeTutorialStep.id
         );
         const hasV350Bar = snapshot.worldEventState.activeEvent !== 'none';
-        const topPosClass = hasActiveBoss
-          ? hasV350Bar
-            ? 'top-48'
-            : 'top-36'
-          : hasV350Bar
-            ? isCompactViewport
-              ? 'top-20'
+        const topPosClass = hasV350Bar
+          ? isPhone || isCompactViewport
+            ? 'top-19'
+            : isTablet
+              ? 'top-21'
               : 'top-26'
-            : isCompactViewport
+          : isPhone || isCompactViewport
+            ? 'top-11'
+            : isTablet
               ? 'top-11'
               : 'top-14';
+        const placementClass =
+          isPhone || isCompactViewport
+            ? 'right-2 w-[min(296px,calc(100vw-176px))] px-2 py-1'
+            : isTablet
+              ? 'left-1/2 -translate-x-1/2 w-[min(340px,calc(100vw-404px))] px-2.5 py-1.5'
+              : 'left-1/2 -translate-x-1/2 w-[428px] max-w-[calc(100vw-32px)] px-3 py-2';
         return (
           <aside
             aria-label="Başlangıç Eğitimi"
             data-testid="hud-tutorial-card"
             data-step-id={activeTutorialStep.id}
             data-step-index={activeTutorialStep.index}
-            className={`pointer-events-auto fixed ${topPosClass} left-1/2 z-20 -translate-x-1/2 border-2 border-[#38bdf8]/85 bg-[#0c182c]/94 text-[#e7eef8] shadow-[0_5px_0_rgba(5,10,20,0.82)] select-none ${
-              isCompactViewport
-                ? 'w-[min(368px,calc(100vw-16px))] px-2.5 py-1.5'
-                : 'w-[428px] max-w-[calc(100vw-32px)] px-3 py-2'
-            }`}
+            data-collapsed={tutorialCollapsed ? 'true' : 'false'}
+            style={
+              isPhone || isCompactViewport
+                ? {
+                    right: 'max(0.5rem, env(safe-area-inset-right))',
+                    transform: hudScale !== 1 ? `scale(${hudScale})` : undefined,
+                    transformOrigin: 'top right',
+                  }
+                : hudScale !== 1
+                  ? {
+                      transform: `translateX(-50%) scale(${hudScale})`,
+                      transformOrigin: 'top center',
+                    }
+                  : undefined
+            }
+            className={`pointer-events-auto fixed ${topPosClass} z-20 border-2 border-[#38bdf8]/85 bg-[#0c182c]/94 text-[#e7eef8] shadow-[0_5px_0_rgba(5,10,20,0.82)] select-none ${placementClass}`}
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-1.5">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span
                   data-testid="tutorial-step-badge"
-                  className="shrink-0 border border-[#f2b749] bg-[#2a200c] px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-[#fde68a]"
+                  className="shrink-0 border border-[#f2b749] bg-[#2a200c] px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-[#fde68a]"
                 >
                   Adım {activeTutorialStep.index + 1}/{TUTORIAL_STEP_COUNT}
                 </span>
                 <span
                   data-testid="tutorial-step-title"
-                  className="truncate text-[11.5px] font-extrabold text-[#f8fafc]"
+                  className={`truncate font-extrabold text-[#f8fafc] ${
+                    isPhone ? 'text-[10.5px]' : 'text-[11.5px]'
+                  }`}
                 >
                   {activeTutorialStep.title}
                 </span>
+                {tutorialCollapsed && (
+                  <span className="shrink-0 font-mono text-[9px] font-bold tabular-nums text-[#7dd3fc]">
+                    {currentProgress}/{activeTutorialStep.targetCount}
+                  </span>
+                )}
               </div>
               <div className="flex shrink-0 items-center gap-1">
+                {!tutorialCollapsed && (
+                  <>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-testid="tutorial-skip-step-btn"
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        eventBus.emit('UI_COMMAND', { type: 'TUTORIAL_SKIP_STEP' });
+                      }}
+                      className="cursor-pointer border border-[#3b5278] bg-[#14223b] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#cbd8eb] transition-colors hover:border-[#f2b749] hover:text-white"
+                    >
+                      {isPhone ? 'Geç' : 'Adımı Geç'}
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-testid="tutorial-skip-all-btn"
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        eventBus.emit('UI_COMMAND', { type: 'TUTORIAL_SKIP_ALL' });
+                      }}
+                      className="cursor-pointer border border-[#92400e] bg-[#2b170b] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#fdba74] transition-colors hover:border-[#f97316] hover:text-white"
+                    >
+                      {isPhone ? '⏭' : '⏭ Kapat'}
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   tabIndex={-1}
-                  data-testid="tutorial-skip-step-btn"
+                  data-testid="tutorial-collapse-btn"
+                  aria-expanded={!tutorialCollapsed}
+                  aria-label={tutorialCollapsed ? 'Eğitim Kartını Genişlet' : 'Eğitim Kartını Daralt'}
+                  title={tutorialCollapsed ? 'Genişlet' : 'Tek Satıra Daralt'}
                   onClick={(event) => {
                     event.currentTarget.blur();
-                    eventBus.emit('UI_COMMAND', { type: 'TUTORIAL_SKIP_STEP' });
+                    setTutorialCollapsed((prev) => !prev);
                   }}
-                  className="cursor-pointer border border-[#3b5278] bg-[#14223b] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#cbd8eb] transition-colors hover:border-[#f2b749] hover:text-white"
+                  className="cursor-pointer border border-[#38bdf8]/70 bg-[#10243d] px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#bae6fd] hover:border-[#7dd3fc] hover:text-white"
                 >
-                  Adımı Geç
-                </button>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  data-testid="tutorial-skip-all-btn"
-                  onClick={(event) => {
-                    event.currentTarget.blur();
-                    eventBus.emit('UI_COMMAND', { type: 'TUTORIAL_SKIP_ALL' });
-                  }}
-                  className="cursor-pointer border border-[#92400e] bg-[#2b170b] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#fdba74] transition-colors hover:border-[#f97316] hover:text-white"
-                >
-                  ⏭ Eğitimi Kapat
+                  {tutorialCollapsed ? '▾' : '▴'}
                 </button>
               </div>
             </div>
 
-            <p
-              data-testid="tutorial-step-instruction"
-              className={`mt-1 leading-snug text-[#d6e4f7] ${
-                isCompactViewport ? 'text-[10px]' : 'text-[11px]'
-              }`}
-            >
-              {activeTutorialStep.instruction}
-            </p>
+            {!tutorialCollapsed && (
+              <>
+                <p
+                  data-testid="tutorial-step-instruction"
+                  className={`mt-1 leading-snug text-[#d6e4f7] ${
+                    isPhone || isCompactViewport ? 'text-[9.5px]' : 'text-[11px]'
+                  }`}
+                >
+                  {activeTutorialStep.instruction}
+                </p>
 
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                <div className="h-1.5 flex-1 overflow-hidden border border-[#24344f] bg-[#08101e]">
-                  <div
-                    className="h-full bg-[#38bdf8] transition-[width] duration-150"
-                    style={{ width: `${progressPct}%` }}
-                  />
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <div className="h-1.5 flex-1 overflow-hidden border border-[#24344f] bg-[#08101e]">
+                      <div
+                        className="h-full bg-[#38bdf8] transition-[width] duration-150"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                    <span className="shrink-0 font-mono text-[9px] font-bold tabular-nums text-[#7dd3fc]">
+                      {currentProgress}/{activeTutorialStep.targetCount}
+                    </span>
+                  </div>
+                  <span
+                    data-testid="tutorial-step-reward"
+                    className={`shrink-0 font-mono text-[9px] font-bold ${
+                      alreadyClaimed ? 'text-[#94a3b8]' : 'text-[#6ee7b7]'
+                    }`}
+                  >
+                    {alreadyClaimed
+                      ? 'Ödül alındı'
+                      : `Ödül: ${activeTutorialStep.reward.label}`}
+                  </span>
                 </div>
-                <span className="shrink-0 font-mono text-[9.5px] font-bold tabular-nums text-[#7dd3fc]">
-                  {currentProgress}/{activeTutorialStep.targetCount}
-                </span>
-              </div>
-              <span
-                data-testid="tutorial-step-reward"
-                className={`shrink-0 font-mono text-[9.5px] font-bold ${
-                  alreadyClaimed ? 'text-[#94a3b8]' : 'text-[#6ee7b7]'
-                }`}
-              >
-                {alreadyClaimed
-                  ? 'Tekrar Modu · Ödül alındı'
-                  : `Ödül: ${activeTutorialStep.reward.label}`}
-              </span>
-            </div>
+              </>
+            )}
           </aside>
         );
       })()}
@@ -1960,17 +2044,58 @@ export function HUD({
         );
       })()}
 
-      {snapshot.state === 'PLAYING' && !isAnyModalOpen && !isDead && (
+      {snapshot.state === 'PLAYING' && !isAnyModalOpen && !isDead && (() => {
+        const hotbarGroup = touchLayout?.groups.hotbar;
+        const useFreeHotbar = Boolean(isTouchMode && hotbarGroup && hotbarGroup.pinnedBottomCenter === false);
+        const hotbarEffectiveScale = isTouchMode && hotbarGroup
+          ? Math.max(0.55, Math.min(1.4, hotbarGroup.scale * hudScale))
+          : hudScale;
+        const hotbarOpacity = isTouchMode && hotbarGroup ? hotbarGroup.opacity : 1;
+        const hotbarEstSize =
+          useFreeHotbar && hotbarGroup
+            ? getTouchGroupEstimatedSize('hotbar', hotbarGroup, hotbarEffectiveScale)
+            : null;
+        const freePos =
+          useFreeHotbar && hotbarGroup && hotbarEstSize
+            ? computeClampedScreenPosition(
+                hotbarGroup.x,
+                hotbarGroup.y,
+                viewportWidth,
+                viewportHeight,
+                hotbarEstSize.width,
+                hotbarEstSize.height,
+                { top: 10, right: 10, bottom: 10, left: 10 }
+              )
+            : null;
+        return (
         <div
-          className={`pointer-events-none fixed inset-x-0 z-10 flex flex-col items-center select-none ${
-            isCompactViewport
-              ? 'safe-area-bottom gap-1'
-              : 'safe-area-bottom-wide gap-1.5'
-          }`}
+          data-testid="hud-hotbar-wrapper"
+          data-hotbar-free={useFreeHotbar ? 'true' : 'false'}
+          className={
+            useFreeHotbar
+              ? 'pointer-events-none fixed z-14 flex flex-col items-center gap-1 select-none'
+              : `pointer-events-none fixed inset-x-0 z-10 flex flex-col items-center select-none ${
+                  isPhone || isCompactViewport
+                    ? 'safe-area-bottom gap-0.5'
+                    : isTablet
+                      ? 'safe-area-bottom gap-1'
+                      : 'safe-area-bottom-wide gap-1.5'
+                }`
+          }
           style={
-            hudScale !== 1 && !isCompactViewport
-              ? { transform: `scale(${hudScale})`, transformOrigin: 'bottom center' }
-              : undefined
+            useFreeHotbar && freePos
+              ? {
+                  left: `${freePos.centerX}px`,
+                  top: `${freePos.centerY}px`,
+                  transform: `translate(-50%, -50%) scale(${hotbarEffectiveScale})`,
+                  transformOrigin: 'center center',
+                  opacity: hotbarOpacity,
+                }
+              : {
+                  transform: hotbarEffectiveScale !== 1 ? `scale(${hotbarEffectiveScale})` : undefined,
+                  transformOrigin: 'bottom center',
+                  opacity: hotbarOpacity,
+                }
           }
         >
           {/* Phase 7.2 Compact Fishing Status Strip */}
@@ -2454,7 +2579,11 @@ export function HUD({
                   onClick={(event) => handleSelectHotbarSlot(index, event)}
                   style={{ borderColor }}
                   className={`rpg-slot relative flex cursor-pointer items-center justify-center focus-visible:outline-2 focus-visible:outline-[#f2b749] ${
-                    isCompactViewport ? 'compact-hotbar-slot' : 'h-12 w-12'
+                    isPhone || isCompactViewport
+                      ? 'compact-hotbar-slot'
+                      : isTablet
+                        ? 'tablet-hotbar-slot'
+                        : 'h-12 w-12'
                   } ${
                     isSelected
                       ? 'rpg-slot-active -translate-y-0.5'
@@ -2554,7 +2683,7 @@ export function HUD({
           </nav>
 
           {/* Compact Control Hint (Desktop only) */}
-          {!isTouchMode && !isCompactViewport && (
+          {!isTouchMode && !isPhone && !isTablet && !isCompactViewport && (
             <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border border-[#2b3c59]/80 bg-[#0e1729]/82 px-3 py-0.5 text-[11px] font-medium tracking-wide text-[#c5d4ea] shadow-[0_2px_0_rgba(6,10,18,0.6)]">
               <span>
                 {leftLabel}/{rightLabel} Hareket · {jumpLabel} Zıpla · V Binek · Shift Atılma · {spellKeyLabels.join('/')} Büyü · B Büyü Kitabı · J Görev · N Yerleşim · M Harita · K Koleksiyon · I Env · C Üretim · H Yardım · {activeItemDef?.magicRole === 'catalyst' ? 'Sol Tık Kıvılcım · Q/E/R/F Katalizör' : activeItemDef?.magicRole === 'grimoire' ? 'Sol Tık Kitap Büyüsü' : combat.activeWeaponType === 'yoyo' ? 'Sol Tık Basılı Tut: Yoyo' : combat.activeWeaponType === 'summon' ? 'Sol Tık Çağır · Sağ Tık Geri Çağır' : combat.activeWeaponType === 'boomerang' ? 'Sol Tık Bumerang Fırlat' : `Sol/Sağ Tık ${combat.activeWeaponType ? 'Saldırı / Özel' : activeItemDef?.toolRole === 'fishing_rod' ? 'Çek / Olta At' : activeItemDef?.category === 'consumable' ? 'Kır / Kullan' : 'Kır / Koy'}`} · {pauseLabel} Duraklat{devToolsEnabled ? ` · ${devLabel} DevTools` : ''}
@@ -2562,7 +2691,8 @@ export function HUD({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
       {/* Phase 4.3 Death & Respawn Modal */}
       {snapshot.state === 'PLAYING' && isDead && !combat.deathState.isHardcore && (
         <div

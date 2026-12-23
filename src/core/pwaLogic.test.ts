@@ -87,19 +87,19 @@ test('v4.0.0 shouldRegisterServiceWorker allows registration ONLY in production 
   );
 });
 
-test('v4.6.2 getObsoleteCacheNames purges older elemental-rpg caches while preserving active cache and foreign caches', () => {
-  assert.equal(PWA_CACHE_NAME, 'elemental-rpg-v4.6.2');
+test('v4.6.3 getObsoleteCacheNames purges older elemental-rpg caches while preserving active cache and foreign caches', () => {
+  assert.equal(PWA_CACHE_NAME, 'elemental-rpg-v4.6.3');
   assert.equal(PWA_CACHE_PREFIX, 'elemental-rpg-');
 
   const existing = [
     'elemental-rpg-v4.0.0',
-    'elemental-rpg-v4.6.1',
     'elemental-rpg-v4.6.2',
+    'elemental-rpg-v4.6.3',
     'third-party-unrelated-cache',
   ];
 
   const obsolete = getObsoleteCacheNames(existing, PWA_CACHE_NAME);
-  assert.deepEqual(obsolete, ['elemental-rpg-v4.0.0', 'elemental-rpg-v4.6.1']);
+  assert.deepEqual(obsolete, ['elemental-rpg-v4.0.0', 'elemental-rpg-v4.6.2']);
 });
 
 test('v4.0.2 public/manifest.webmanifest, public/manifest.json, public/sw.js, and local PNG/SVG icons satisfy fullscreen offline PWA contract', () => {
@@ -142,7 +142,7 @@ test('v4.0.2 public/manifest.webmanifest, public/manifest.json, public/sw.js, an
   }
 
   const swContent = fs.readFileSync(swPath, 'utf8');
-  assert.ok(swContent.includes("const CACHE_NAME = 'elemental-rpg-v4.6.2'"));
+  assert.ok(swContent.includes("const CACHE_NAME = 'elemental-rpg-v4.6.3'"));
   assert.ok(swContent.includes("'./icon-192.png'"));
   assert.ok(swContent.includes("'./icon-512.png'"));
   assert.ok(swContent.includes('caches.delete'));

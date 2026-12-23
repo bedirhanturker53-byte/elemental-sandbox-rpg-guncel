@@ -4,6 +4,7 @@ import {
   computeJoystickAxes,
   isCompactHudViewport,
   resolveActiveInputMode,
+  resolveHudDeviceTier,
   resolveTouchCanvasAction,
   shouldShowPortraitHint,
 } from './touchInputLogic';
@@ -158,6 +159,24 @@ test('shouldShowPortraitHint and isCompactHudViewport classify desktop, landscap
   assert.equal(shouldShowPortraitHint(390, 844, 'touch'), true);
   assert.equal(shouldShowPortraitHint(390, 844, 'desktop'), false);
   assert.equal(isCompactHudViewport(390, 844), true);
+});
+
+test('v4.6.3 resolveHudDeviceTier cleanly separates phone, tablet, and desktop viewports', () => {
+  // Phone landscape & narrow viewports
+  assert.equal(resolveHudDeviceTier(667, 375, true), 'phone');
+  assert.equal(resolveHudDeviceTier(844, 390, true), 'phone');
+  assert.equal(resolveHudDeviceTier(852, 393, true), 'phone');
+  assert.equal(resolveHudDeviceTier(1024, 480, true), 'phone');
+
+  // Tablet viewports (900..1280px or touch-capable wide tablets like iPad Pro)
+  assert.equal(resolveHudDeviceTier(1024, 768, true), 'tablet');
+  assert.equal(resolveHudDeviceTier(1180, 820, true), 'tablet');
+  assert.equal(resolveHudDeviceTier(1366, 1024, true), 'tablet');
+  assert.equal(resolveHudDeviceTier(1100, 700, false), 'tablet');
+
+  // Desktop non-touch viewports > 1280px
+  assert.equal(resolveHudDeviceTier(1440, 900, false), 'desktop');
+  assert.equal(resolveHudDeviceTier(1920, 1080, false), 'desktop');
 });
 
 test('VirtualInputBridge tracks multi-touch UI pointers, one-shot edges, and recent world aim cleanly', () => {

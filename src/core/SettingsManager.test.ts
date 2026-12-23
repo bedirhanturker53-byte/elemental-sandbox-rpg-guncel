@@ -114,7 +114,7 @@ test('SettingsManager resetDefaults restores defaults and emits reset event', ()
   assert.equal(resetSeen, true);
 });
 
-test('SettingsManager clamps hudScale [0.85..1.15], persists muted state, and resets cleanly', () => {
+test('SettingsManager clamps hudScale [0.65..1.15], persists muted state, and resets cleanly', () => {
   const bus = new TypedEventBus<AppEventMap>();
   const storage = createMemoryStorage();
   const logger = new ErrorLogger();
@@ -127,6 +127,9 @@ test('SettingsManager clamps hudScale [0.85..1.15], persists muted state, and re
   assert.equal(manager.getHudScale(), 1.15);
 
   manager.setHudScale(0.4);
+  assert.equal(manager.getHudScale(), 0.65);
+
+  manager.setHudScale(0.85);
   assert.equal(manager.getHudScale(), 0.85);
 
   manager.setHudScale(1.1);

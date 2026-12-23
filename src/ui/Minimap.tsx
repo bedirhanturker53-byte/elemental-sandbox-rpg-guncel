@@ -3,6 +3,7 @@ import { eventBus, type MinimapSize } from '../core/EventBus';
 import { gameManager } from '../core/GameManager';
 import type { ExplorationSnapshot, LastDeathPos, WorldPlayableBounds } from '../data/types';
 import { getMapPinCategoryMeta, WAYSTONE_COLOR_HEX } from '../systems/explorationLogic';
+import type { HudDeviceTier } from '../systems/touchInputLogic';
 import { getActiveWorldBounds } from '../systems/worldBarrierLogic';
 import { renderMinimapViewport } from './mapRenderer';
 
@@ -49,6 +50,8 @@ interface MinimapProps {
   readonly worldPlayableBounds?: WorldPlayableBounds;
   readonly isVisible: boolean;
   readonly minimapSize?: MinimapSize;
+  readonly hudDeviceTier?: HudDeviceTier;
+  readonly hudScale?: number;
   readonly onChangeMinimapSize?: (size: MinimapSize) => void;
   readonly onToggleVisible: () => void;
   readonly onOpenWorldMap: () => void;
@@ -63,6 +66,8 @@ export function Minimap({
   worldPlayableBounds,
   isVisible,
   minimapSize = 'small',
+  hudDeviceTier = 'desktop',
+  hudScale = 1,
   onChangeMinimapSize,
   onToggleVisible,
   onOpenWorldMap,
@@ -71,13 +76,24 @@ export function Minimap({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imageDataRef = useRef<ImageData | null>(null);
 
-  const isCompactScreen =
-    typeof window !== 'undefined' && (window.innerWidth <= 920 || window.innerHeight <= 460);
+  const isTabletOrCompact =
+    hudDeviceTier === 'tablet' ||
+    hudDeviceTier === 'phone' ||
+    (typeof window !== 'undefined' && (window.innerWidth <= 1024 || window.innerHeight <= 520));
   const effectiveSize: MinimapSize =
-    isCompactScreen && minimapSize === 'large' ? 'small' : minimapSize;
+    isTabletOrCompact && minimapSize === 'large' ? 'small' : minimapSize;
   const spec = MINIMAP_SIZE_SPECS[effectiveSize] ?? MINIMAP_SIZE_SPECS.small;
   const mapWidth = spec.width;
   const mapHeight = spec.height;
+  const topOffsetStyle =
+    hudDeviceTier === 'tablet'
+      ? 'calc(3.15rem + env(safe-area-inset-top))'
+      : 'calc(4rem + env(safe-area-inset-top))';
+  const rightOffsetStyle = 'max(0.75rem, env(safe-area-inset-right))';
+  const scaleTransformStyle =
+    hudScale !== 1
+      ? { transform: `scale(${hudScale})`, transformOrigin: 'top right' as const }
+      : undefined;
 
   useEffect(() => {
     if (!isVisible) {
@@ -218,7 +234,14 @@ export function Minimap({
 
   if (!isVisible) {
     return (
-      <div className="pointer-events-auto fixed top-16 right-5 z-10 select-none">
+      <div
+        className="pointer-events-auto fixed z-10 select-none"
+        style={{
+          top: topOffsetStyle,
+          right: rightOffsetStyle,
+          ...scaleTransformStyle,
+        }}
+      >
         <button
           type="button"
           tabIndex={-1}
@@ -229,7 +252,7 @@ export function Minimap({
           onClick={handleToggleCollapse}
           className="cursor-pointer border border-[#334666] bg-[#0e1729]/92 px-2.5 py-1 font-mono text-[10.5px] font-bold tracking-wider text-[#cbd8eb] shadow-[0_3px_0_rgba(6,10,18,0.75)] hover:border-[#f2b749] hover:text-[#f2b749]"
         >
-          MINIMAP (TAB) · %{exploration.exploredPercent.toFixed(1)}
+          HARİTA · %{exploration.exploredPercent.toFixed(1)}
         </button>
       </div>
     );
@@ -240,7 +263,12 @@ export function Minimap({
       aria-label="Minimap"
       data-testid="minimap-panel"
       data-size={effectiveSize}
-      className="pointer-events-auto fixed top-16 right-5 z-10 border-2 border-[#334666] bg-[#0d1526]/95 p-1.5 text-[#e7eef8] shadow-[0_4px_0_rgba(6,10,18,0.82)] select-none"
+      style={{
+        top: topOffsetStyle,
+        right: rightOffsetStyle,
+        ...scaleTransformStyle,
+      }}
+      className="pointer-events-auto fixed z-10 border-2 border-[#334666] bg-[#0d1526]/95 p-1.5 text-[#e7eef8] shadow-[0_4px_0_rgba(6,10,18,0.82)] select-none"
     >
       <div className="mb-1 flex items-center justify-between gap-1.5 px-0.5">
         <div className="flex items-center gap-1.5">

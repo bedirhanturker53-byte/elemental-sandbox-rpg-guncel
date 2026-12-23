@@ -148,6 +148,22 @@ export function shouldShowPortraitHint(
   return inputMode === 'touch' && viewportHeight > viewportWidth && viewportWidth < 768;
 }
 
+export type HudDeviceTier = 'phone' | 'tablet' | 'desktop';
+
 export function isCompactHudViewport(viewportWidth: number, viewportHeight: number): boolean {
   return viewportWidth < 900 || viewportHeight < 540;
+}
+
+export function resolveHudDeviceTier(
+  viewportWidth: number,
+  viewportHeight: number,
+  isTouchCapable: boolean = false
+): HudDeviceTier {
+  if (viewportWidth < 900 || viewportHeight < 500) {
+    return 'phone';
+  }
+  if (viewportWidth <= 1280 || isTouchCapable) {
+    return 'tablet';
+  }
+  return 'desktop';
 }

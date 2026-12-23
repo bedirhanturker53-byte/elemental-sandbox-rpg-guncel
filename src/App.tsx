@@ -56,8 +56,14 @@ import { SpellSystem } from './systems/SpellSystem';
 import {
   isCompactHudViewport,
   resolveActiveInputMode,
+  resolveHudDeviceTier,
   type ActiveInputMode,
+  type HudDeviceTier,
 } from './systems/touchInputLogic';
+import {
+  touchLayoutManager,
+  type TouchLayoutConfig,
+} from './systems/TouchLayoutManager';
 import {
   IOS_DELAYED_RESIZE_MS,
   resolveVisualViewportSize,
@@ -95,6 +101,7 @@ import {
   type StoryVictoryPayload,
 } from './ui/StoryVictoryModal';
 import { TouchControls } from './ui/TouchControls';
+import { TouchLayoutEditor } from './ui/TouchLayoutEditor';
 import { WorldMapModal } from './ui/WorldMapModal';
 
 const INITIAL_SETTINGS: GameSettings = settingsManager.getSettings();
@@ -435,6 +442,10 @@ export default function App() {
   const [worlds, setWorlds] = useState<readonly WorldSlotSummary[]>([]);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
+  const [isTouchLayoutEditorOpen, setIsTouchLayoutEditorOpen] = useState<boolean>(false);
+  const [touchLayout, setTouchLayout] = useState<TouchLayoutConfig>(() =>
+    touchLayoutManager.getLayout()
+  );
   const [autoSaveBadgeVisible, setAutoSaveBadgeVisible] = useState<boolean>(false);
   const [portraitHintDismissed, setPortraitHintDismissed] = useState<boolean>(false);
   const [inputEnv, setInputEnv] = useState<{
@@ -515,8 +526,17 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    return touchLayoutManager.subscribe(setTouchLayout);
+  }, []);
+
   const activeInputMode: ActiveInputMode = resolveActiveInputMode(settings.controlMode, inputEnv);
   const isCompactViewport = isCompactHudViewport(inputEnv.viewportWidth, inputEnv.viewportHeight);
+  const hudDeviceTier: HudDeviceTier = resolveHudDeviceTier(
+    inputEnv.viewportWidth,
+    inputEnv.viewportHeight,
+    inputEnv.coarsePointer || inputEnv.maxTouchPoints > 0
+  );
 
   useEffect(() => {
     virtualInputBridge.setModes(activeInputMode, settings.touchActionMode);
@@ -1158,12 +1178,22 @@ export default function App() {
     isPlayerShopOpen ||
     isForgeOpen ||
     storyVictory !== null;
+  const handleOpenTouchLayoutEditor = () => {
+    setIsSettingsOpen(false);
+    setIsHelpOpen(false);
+    if (snapshot.state === 'PLAYING') {
+      eventBus.emit('game:togglePause', undefined);
+    }
+    setIsTouchLayoutEditorOpen(true);
+  };
+
   const showTouchControls =
     activeInputMode === 'touch' &&
     snapshot.state === 'PLAYING' &&
     !isAnyGameplayModalOpen &&
     !isSettingsOpen &&
     !isHelpOpen &&
+    !isTouchLayoutEditorOpen &&
     !combat.deathState.isDead;
   const showOrientationGuard = shouldShowOrientationGuard({
     coarsePointer: inputEnv.coarsePointer,
@@ -1174,7 +1204,7 @@ export default function App() {
   });
 
   return (
-    <main className="game-root relative h-full h-[100dvh] w-full touch-none overflow-hidden bg-[#10192b]">
+    <main className="game-root relative h-full h-[100dvh] max-h-[100dvh] w-full touch-none overflow-hidden bg-[#10192b]">
       <PhaserHost />
 
       <HUD
@@ -1191,6 +1221,10 @@ export default function App() {
         muted={settings.muted}
         activeInputMode={activeInputMode}
         isCompactViewport={isCompactViewport}
+        hudDeviceTier={hudDeviceTier}
+        touchLayout={touchLayout}
+        viewportWidth={inputEnv.viewportWidth}
+        viewportHeight={inputEnv.viewportHeight}
         devToolsEnabled={settings.devToolsEnabled}
         isDevToolsOpen={isDevToolsOpen}
         playtestPluginEnabled={settings.enablePlaytestPlugin}
@@ -1238,6 +1272,10 @@ export default function App() {
       <TouchControls
         visible={showTouchControls}
         touchControlScale={settings.touchControlScale}
+        hudScale={settings.hudScale}
+        touchLayout={touchLayout}
+        viewportWidth={inputEnv.viewportWidth}
+        viewportHeight={inputEnv.viewportHeight}
         touchActionMode={settings.touchActionMode}
         smartCursorEnabled={snapshot.smartCursorEnabled}
         combat={combat}
@@ -1251,9 +1289,11 @@ export default function App() {
 
       {snapshot.state === 'PLAYING' &&
         !isDevToolsOpen &&
+        hudDeviceTier !== 'phone' &&
         !isCompactViewport &&
         !isAnyGameplayModalOpen &&
         !isHelpOpen &&
+        !isTouchLayoutEditorOpen &&
         !combat.deathState.isDead && (
           <Minimap
             tileX={snapshot.tileX}
@@ -1264,6 +1304,8 @@ export default function App() {
             worldPlayableBounds={snapshot.worldPlayableBounds}
             isVisible={isMinimapVisible}
             minimapSize={settings.minimapSize}
+            hudDeviceTier={hudDeviceTier}
+            hudScale={settings.hudScale}
             onChangeMinimapSize={(size) => settingsManager.setMinimapSize(size)}
             onToggleVisible={() => setIsMinimapVisible((prev) => !prev)}
             onOpenWorldMap={() => eventBus.emit('UI_COMMAND', { type: 'MAP_TOGGLE' })}
@@ -1428,7 +1470,7 @@ export default function App() {
       )}
 
       {/* PAUSED Modal */}
-      {snapshot.state === 'PAUSED' && !isSettingsOpen && !isHelpOpen && (
+      {snapshot.state === 'PAUSED' && !isSettingsOpen && !isHelpOpen && !isTouchLayoutEditorOpen && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1527,6 +1569,19 @@ export default function App() {
                 </button>
               </div>
 
+              <button
+                type="button"
+                data-testid="pause-customize-touch-layout-btn"
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  soundEngine.playSfx('ui_click', { fromUserGesture: true });
+                  handleOpenTouchLayoutEditor();
+                }}
+                className="w-full cursor-pointer border border-[#38bdf8] bg-[#0e223d] px-4 py-2 text-xs font-bold tracking-wide text-[#bae6fd] transition-colors hover:border-[#7dd3fc] hover:bg-[#143055] hover:text-white focus-visible:outline-2 focus-visible:outline-[#f2b749]"
+              >
+                🎛️ Kontrol Düzenini Özelleştir
+              </button>
+
               <FullscreenToggleButton compact testId="pause-fullscreen-btn" className="w-full" />
 
               <div className="my-1 border-t border-[#24344f] pt-2">
@@ -1610,7 +1665,7 @@ export default function App() {
       )}
 
       {/* MENU Screen (Phase 8.1 Main Menu, World Creation & World Selection) */}
-      {snapshot.state === 'MENU' && !isSettingsOpen && !isHelpOpen && (
+      {snapshot.state === 'MENU' && !isSettingsOpen && !isHelpOpen && !isTouchLayoutEditorOpen && (
         <MainMenu
           worlds={worlds}
           keyBindings={settings.keyBindings}
@@ -1639,12 +1694,29 @@ export default function App() {
         <SettingsModal
           settings={settings}
           onClose={() => setIsSettingsOpen(false)}
+          onOpenTouchLayoutEditor={handleOpenTouchLayoutEditor}
+        />
+      )}
+
+      {/* Interactive Touch Control Layout Editor (v4.6.3) */}
+      {isTouchLayoutEditorOpen && (
+        <TouchLayoutEditor
+          initialLayout={touchLayout}
+          hudScale={settings.hudScale}
+          touchControlScale={settings.touchControlScale}
+          viewportWidth={inputEnv.viewportWidth}
+          viewportHeight={inputEnv.viewportHeight}
+          onSave={(nextLayout) => {
+            touchLayoutManager.saveLayout(nextLayout);
+            setIsTouchLayoutEditorOpen(false);
+          }}
+          onCancel={() => setIsTouchLayoutEditorOpen(false)}
         />
       )}
 
       {/* Mobile Portrait Orientation Guard Overlay (v4.0.2, touch small screens only, dismissible) */}
       <OrientationGuard
-        visible={showOrientationGuard}
+        visible={showOrientationGuard && !isTouchLayoutEditorOpen}
         onDismiss={() => setPortraitHintDismissed(true)}
       />
     </main>

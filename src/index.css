@@ -7,6 +7,7 @@
     width: 100%;
     height: 100%;
     height: 100dvh;
+    max-height: 100dvh;
     min-height: 100%;
     min-height: 100dvh;
     margin: 0;
@@ -461,6 +462,38 @@
     width: 3.375rem;
     height: 3.375rem;
   }
+}
+
+/* ============================================================================
+ * v4.6.3 — Strict 100dvh Viewport Clip, Tablet Compact Slots & Touch Editor Grid
+ * ============================================================================ */
+
+.game-root {
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+.hud-overlay-clip {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
+.tablet-hotbar-slot {
+  width: 2.375rem;
+  height: 2.375rem;
+}
+
+.touch-editor-grid {
+  background-color: rgba(6, 11, 22, 0.72);
+  background-image:
+    linear-gradient(to right, rgba(96, 165, 250, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(96, 165, 250, 0.14) 1px, transparent 1px),
+    linear-gradient(to right, rgba(242, 183, 73, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 183, 73, 0.12) 1px, transparent 1px);
+  background-size: 32px 32px, 32px 32px, 128px 128px, 128px 128px;
 }
 
 

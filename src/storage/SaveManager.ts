@@ -81,7 +81,7 @@ import {
 import { applyDeltaToWorld, type WorldDeltaTracker } from './WorldDeltaTracker';
 
 export const DEFAULT_SAVE_SLOT_ID = 'autosave_main';
-export const GAME_VERSION = '4.6.2';
+export const GAME_VERSION = '4.6.3';
 
 export interface SaveCaptureInput {
   readonly slotId?: string;

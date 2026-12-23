@@ -73,7 +73,7 @@ export const SETTINGS_STORAGE_KEY = 'elemental_sandbox_rpg_settings_v1';
 export const CAMERA_ZOOM_CALIBRATION_VERSION = 231;
 export const MIN_CAMERA_ZOOM = 1.5;
 export const MAX_CAMERA_ZOOM = 3.0;
-export const MIN_HUD_SCALE = 0.85;
+export const MIN_HUD_SCALE = 0.65;
 export const MAX_HUD_SCALE = 1.15;
 export const MIN_TOUCH_CONTROL_SCALE = 0.85;
 export const MAX_TOUCH_CONTROL_SCALE = 1.25;
@@ -194,6 +194,17 @@ export function resolveDefaultCameraZoom(): number {
     return 1.75;
   }
   return DEFAULT_SETTINGS.cameraZoom;
+}
+
+export function resolveDefaultHudScale(): number {
+  if (typeof window !== 'undefined') {
+    const isCoarse =
+      typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    if (isCoarse || window.innerWidth <= 1280) {
+      return 0.85;
+    }
+  }
+  return DEFAULT_SETTINGS.hudScale;
 }
 
 function sanitizeKeyCode(value: unknown, fallback: string): string {
@@ -583,9 +594,11 @@ export class SettingsManager {
   private loadFromStorage(): GameSettings {
     const fallbackQuality = resolveDefaultGraphicsQuality();
     const fallbackZoom = resolveDefaultCameraZoom();
+    const fallbackHudScale = resolveDefaultHudScale();
     const initialDefaults: GameSettings = {
       ...cloneSettings(DEFAULT_SETTINGS),
       cameraZoom: fallbackZoom,
+      hudScale: fallbackHudScale,
       graphicsQuality: fallbackQuality,
     };
     if (!this.storage) {
@@ -656,7 +669,7 @@ export class SettingsManager {
 
       const hudScale = clampHudScale(
         typeof record.hudScale === 'number' ? record.hudScale : Number.NaN,
-        DEFAULT_SETTINGS.hudScale
+        fallbackHudScale
       );
 
       const muted =

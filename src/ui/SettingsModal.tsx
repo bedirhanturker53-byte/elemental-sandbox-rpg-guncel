@@ -19,6 +19,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface SettingsModalProps {
   readonly settings: GameSettings;
   readonly onClose: () => void;
+  readonly onOpenTouchLayoutEditor?: () => void;
 }
 
 type SettingsSectionFilter = 'all' | 'display' | 'audio' | 'gameplay' | 'data';
@@ -60,9 +61,9 @@ const CONTROL_MODE_OPTIONS: ReadonlyArray<{
   readonly label: string;
   readonly hint: string;
 }> = [
-  { mode: 'auto', label: 'Otomatik', hint: 'Cihaza göre seçer' },
-  { mode: 'desktop', label: 'Bilgisayar (Klavye+Fare)', hint: 'Dokunmatik kapalı' },
-  { mode: 'touch', label: 'Mobil (Dokunmatik)', hint: 'Sanal kontroller açık' },
+  { mode: 'auto', label: 'Otomatik', hint: 'Cihaza göre aç/kapat' },
+  { mode: 'touch', label: 'Her Zaman Göster', hint: 'Dokunmatik tuşlar hep açık' },
+  { mode: 'desktop', label: 'Gizle (PC)', hint: 'Klavye + Fare modu' },
 ];
 
 const GRAPHICS_QUALITY_OPTIONS: ReadonlyArray<GraphicsQuality> = [
@@ -71,7 +72,11 @@ const GRAPHICS_QUALITY_OPTIONS: ReadonlyArray<GraphicsQuality> = [
   'performance',
 ];
 
-export function SettingsModal({ settings, onClose }: SettingsModalProps) {
+export function SettingsModal({
+  settings,
+  onClose,
+  onOpenTouchLayoutEditor,
+}: SettingsModalProps) {
   const [capturingAction, setCapturingAction] = useState<keyof KeyBindings | null>(null);
   const [activeSection, setActiveSection] = useState<SettingsSectionFilter>('all');
 
@@ -325,10 +330,14 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
                 className="h-2 w-full cursor-pointer accent-[#34d399]"
               />
               <div className="mt-1 flex justify-between font-mono text-[10px] text-[#7e95b8]">
-                <span>%85 (Kompakt)</span>
-                <span>%100 (Varsayılan)</span>
+                <span>%65 (Küçük)</span>
+                <span>%85 (Mobil)</span>
+                <span>%100 (Masaüstü)</span>
                 <span>%115 (Büyük)</span>
               </div>
+              <p className="mt-1 text-[10.5px] text-[#9fb2cf]">
+                Üst HUD, harita, hotbar ve dokunmatik kontrolleri tüm ekranlarda birlikte ölçekler.
+              </p>
             </div>
 
             <div className="border-t border-[#22324d] pt-3">
@@ -528,6 +537,28 @@ export function SettingsModal({ settings, onClose }: SettingsModalProps) {
                   <span>%125 (Büyük)</span>
                 </div>
               </div>
+
+              {onOpenTouchLayoutEditor && (
+                <div className="mt-3 border-t border-[#22324d] pt-3">
+                  <button
+                    type="button"
+                    data-testid="settings-customize-touch-layout-btn"
+                    onClick={(event) => {
+                      event.currentTarget.blur();
+                      soundEngine.playSfx('ui_click', { fromUserGesture: true });
+                      onOpenTouchLayoutEditor();
+                    }}
+                    className="rpg-btn-gold flex w-full cursor-pointer items-center justify-center gap-2 px-3 py-2 text-xs font-extrabold tracking-wide"
+                  >
+                    <span>🎛️ Kontrol Düzenini Özelleştir</span>
+                    <span className="font-mono text-[10px] opacity-85">(Sürükle &amp; Bırak)</span>
+                  </button>
+                  <p className="mt-1 text-[10px] text-[#9fb2cf]">
+                    Joystick, büyüler, mod tuşları, aksiyon kümesi ve hotbar&apos;ı ekranın istediğin
+                    yerine taşıyıp boyut ve saydamlığını ayarla.
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="border-t border-[#22324d] pt-3">

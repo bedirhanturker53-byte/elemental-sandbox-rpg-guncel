@@ -9,11 +9,21 @@ import {
   DEFAULT_JOYSTICK_DEADZONE,
   DEFAULT_JOYSTICK_MAX_RADIUS,
 } from '../systems/touchInputLogic';
+import {
+  computeClampedScreenPosition,
+  DEFAULT_TOUCH_LAYOUT,
+  getTouchGroupEstimatedSize,
+  type TouchLayoutConfig,
+} from '../systems/TouchLayoutManager';
 import { virtualInputBridge } from '../systems/VirtualInputBridge';
 
 interface TouchControlsProps {
   readonly visible: boolean;
   readonly touchControlScale: number;
+  readonly hudScale?: number;
+  readonly touchLayout?: TouchLayoutConfig;
+  readonly viewportWidth?: number;
+  readonly viewportHeight?: number;
   readonly touchActionMode: TouchActionMode;
   readonly smartCursorEnabled?: boolean;
   readonly combat: CombatStateSnapshot;
@@ -22,9 +32,22 @@ interface TouchControlsProps {
   readonly isMounted?: boolean;
 }
 
+const SAFE_TOUCH_INSETS = Object.freeze({ top: 10, right: 10, bottom: 10, left: 10 });
+
+function clampEffectiveScale(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 1;
+  }
+  return Math.round(Math.min(1.5, Math.max(0.55, value)) * 100) / 100;
+}
+
 export function TouchControls({
   visible,
   touchControlScale,
+  hudScale = 1,
+  touchLayout = DEFAULT_TOUCH_LAYOUT,
+  viewportWidth = 1024,
+  viewportHeight = 600,
   touchActionMode,
   smartCursorEnabled = false,
   combat,
@@ -61,7 +84,60 @@ export function TouchControls({
     return null;
   }
 
-  const maxRadius = Math.round(DEFAULT_JOYSTICK_MAX_RADIUS * touchControlScale);
+  const baseScaleMultiplier = touchControlScale * hudScale;
+  const joystickGroup = touchLayout.groups.joystick;
+  const spellsGroup = touchLayout.groups.spells;
+  const modesGroup = touchLayout.groups.modes;
+  const actionsGroup = touchLayout.groups.actions;
+
+  const joystickScale = clampEffectiveScale(joystickGroup.scale * baseScaleMultiplier);
+  const spellsScale = clampEffectiveScale(spellsGroup.scale * baseScaleMultiplier);
+  const modesScale = clampEffectiveScale(modesGroup.scale * baseScaleMultiplier);
+  const actionsScale = clampEffectiveScale(actionsGroup.scale * baseScaleMultiplier);
+
+  const joystickEst = getTouchGroupEstimatedSize('joystick', joystickGroup, joystickScale);
+  const spellsEst = getTouchGroupEstimatedSize('spells', spellsGroup, spellsScale);
+  const modesEst = getTouchGroupEstimatedSize('modes', modesGroup, modesScale);
+  const actionsEst = getTouchGroupEstimatedSize('actions', actionsGroup, actionsScale);
+
+  const joystickPos = computeClampedScreenPosition(
+    joystickGroup.x,
+    joystickGroup.y,
+    viewportWidth,
+    viewportHeight,
+    joystickEst.width,
+    joystickEst.height,
+    SAFE_TOUCH_INSETS
+  );
+  const spellsPos = computeClampedScreenPosition(
+    spellsGroup.x,
+    spellsGroup.y,
+    viewportWidth,
+    viewportHeight,
+    spellsEst.width,
+    spellsEst.height,
+    SAFE_TOUCH_INSETS
+  );
+  const modesPos = computeClampedScreenPosition(
+    modesGroup.x,
+    modesGroup.y,
+    viewportWidth,
+    viewportHeight,
+    modesEst.width,
+    modesEst.height,
+    SAFE_TOUCH_INSETS
+  );
+  const actionsPos = computeClampedScreenPosition(
+    actionsGroup.x,
+    actionsGroup.y,
+    viewportWidth,
+    viewportHeight,
+    actionsEst.width,
+    actionsEst.height,
+    SAFE_TOUCH_INSETS
+  );
+
+  const maxRadius = Math.round(DEFAULT_JOYSTICK_MAX_RADIUS * joystickScale);
 
   const updateThumbVisual = (dx: number, dy: number, active: boolean) => {
     const thumb = joystickThumbRef.current;
@@ -103,7 +179,7 @@ export function TouchControls({
       DEFAULT_JOYSTICK_DEADZONE
     );
     virtualInputBridge.setJoystick(axes.moveX, axes.moveY);
-    updateThumbVisual(axes.clampedX / touchControlScale, axes.clampedY / touchControlScale, true);
+    updateThumbVisual(axes.clampedX / joystickScale, axes.clampedY / joystickScale, true);
   };
 
   const handleJoystickMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -122,7 +198,7 @@ export function TouchControls({
       DEFAULT_JOYSTICK_DEADZONE
     );
     virtualInputBridge.setJoystick(axes.moveX, axes.moveY);
-    updateThumbVisual(axes.clampedX / touchControlScale, axes.clampedY / touchControlScale, true);
+    updateThumbVisual(axes.clampedX / joystickScale, axes.clampedY / joystickScale, true);
   };
 
   const handleJoystickEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -290,22 +366,28 @@ export function TouchControls({
 
   const dashReady = combat.dashCooldownRemainingMs <= 0;
   const isShieldEquipped = combat.activeWeaponType === 'shield';
+  const spellsVertical = spellsGroup.orientation === 'vertical';
+  const modesVertical = modesGroup.orientation === 'vertical';
 
   return (
     <div
       data-testid="touch-controls"
       data-touch-scale={touchControlScale.toFixed(2)}
+      data-touch-preset={touchLayout.preset}
       data-touch-action-mode={touchActionMode}
-      className="pointer-events-none fixed inset-0 z-15 select-none"
+      className="hud-overlay-clip pointer-events-none fixed inset-0 z-15 select-none"
     >
-      {/* Bottom-Left: Multi-Touch Virtual Movement Joystick */}
+      {/* Group 1: Multi-Touch Virtual Movement Joystick */}
       <div
-        className="safe-area-touch-left pointer-events-none fixed"
-        style={
-          touchControlScale !== 1
-            ? { transform: `scale(${touchControlScale})`, transformOrigin: 'bottom left' }
-            : undefined
-        }
+        data-testid="touch-group-joystick"
+        className="pointer-events-none fixed"
+        style={{
+          left: `${joystickPos.centerX}px`,
+          top: `${joystickPos.centerY}px`,
+          transform: `translate(-50%, -50%) scale(${joystickScale})`,
+          transformOrigin: 'center center',
+          opacity: joystickGroup.opacity,
+        }}
       >
         <div
           ref={joystickBaseRef}
@@ -353,19 +435,24 @@ export function TouchControls({
         </div>
       </div>
 
-      {/* Bottom-Right: Spell Strip, Mode Toggle, Dash, Attack/Mine, Special/Place, Jump */}
+      {/* Group 2: 4-Spell Touch Bar (Horizontal or Vertical) */}
       <div
-        className="safe-area-touch-right pointer-events-none fixed flex flex-col items-end gap-1"
-        style={
-          touchControlScale !== 1
-            ? { transform: `scale(${touchControlScale})`, transformOrigin: 'bottom right' }
-            : undefined
-        }
+        data-testid="touch-group-spells"
+        className="pointer-events-none fixed"
+        style={{
+          left: `${spellsPos.centerX}px`,
+          top: `${spellsPos.centerY}px`,
+          transform: `translate(-50%, -50%) scale(${spellsScale})`,
+          transformOrigin: 'center center',
+          opacity: spellsGroup.opacity,
+        }}
       >
-        {/* Compact 4-Spell Touch Row (Q / E / R / F) */}
         <div
           data-testid="touch-spell-row"
-          className="pointer-events-auto flex items-center gap-1"
+          data-orientation={spellsVertical ? 'vertical' : 'horizontal'}
+          className={`pointer-events-auto flex items-center gap-1 ${
+            spellsVertical ? 'flex-col' : 'flex-row'
+          }`}
         >
           {combat.activeSpells.map((slot) => {
             const spell = slot.spellId ? getSpellById(slot.spellId) : undefined;
@@ -420,9 +507,27 @@ export function TouchControls({
             );
           })}
         </div>
+      </div>
 
-        {/* Canvas Tap Mode Toggle + Hook (when owned) + Dash Row */}
-        <div className="pointer-events-auto flex max-w-[235px] flex-wrap items-center justify-end gap-1">
+      {/* Group 3: Mode / Utility Strip (Serbest, Kaz/Saldır, Binek, Kanca, ATIL) */}
+      <div
+        data-testid="touch-group-modes"
+        className="pointer-events-none fixed"
+        style={{
+          left: `${modesPos.centerX}px`,
+          top: `${modesPos.centerY}px`,
+          transform: `translate(-50%, -50%) scale(${modesScale})`,
+          transformOrigin: 'center center',
+          opacity: modesGroup.opacity,
+        }}
+      >
+        <div
+          className={`pointer-events-auto flex gap-1 ${
+            modesVertical
+              ? 'flex-col items-stretch'
+              : 'max-w-[260px] flex-wrap items-center justify-center'
+          }`}
+        >
           <button
             type="button"
             tabIndex={-1}
@@ -432,7 +537,7 @@ export function TouchControls({
             onPointerDown={handleToggleSmartCursorDown}
             onPointerUp={handleToggleSmartCursorUp}
             onPointerCancel={handleToggleSmartCursorUp}
-            className={`touch-control-surface touch-util-btn flex h-8 cursor-pointer items-center gap-1 border-2 px-2 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+            className={`touch-control-surface touch-util-btn flex h-8 cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-2 px-2 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
               smartCursorEnabled
                 ? 'border-[#facc15] bg-[#3b2c06]/95 text-[#fef08a]'
                 : 'border-[#3b4761] bg-[#141d30]/85 text-[#94a3b8]'
@@ -449,7 +554,7 @@ export function TouchControls({
             onPointerDown={handleToggleActionMode}
             onPointerUp={handleToggleActionModeUp}
             onPointerCancel={handleToggleActionModeUp}
-            className={`touch-control-surface touch-util-btn flex h-8 cursor-pointer items-center gap-1 border-2 px-2 font-mono text-[10px] font-bold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+            className={`touch-control-surface touch-util-btn flex h-8 cursor-pointer items-center justify-center gap-1 whitespace-nowrap border-2 px-2 font-mono text-[10px] font-bold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
               touchActionMode === 'primary'
                 ? 'border-[#f59e0b] bg-[#2c1c09]/90 text-[#fde68a]'
                 : 'border-[#38bdf8] bg-[#0b233a]/90 text-[#bae6fd]'
@@ -468,7 +573,7 @@ export function TouchControls({
               onPointerDown={handleMountToggleDown}
               onPointerUp={handleMountToggleUp}
               onPointerCancel={handleMountToggleUp}
-              className={`touch-control-surface touch-util-btn flex h-8 min-w-12 cursor-pointer items-center justify-center border-2 px-1.5 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+              className={`touch-control-surface touch-util-btn flex h-8 min-w-12 cursor-pointer items-center justify-center whitespace-nowrap border-2 px-1.5 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
                 isMounted
                   ? 'border-[#f59e0b] bg-[#3b2507]/95 text-[#fef08a]'
                   : 'border-[#38bdf8] bg-[#0b233a]/90 text-[#bae6fd]'
@@ -487,7 +592,7 @@ export function TouchControls({
               onPointerDown={handleHookDown}
               onPointerUp={handleHookUp}
               onPointerCancel={handleHookUp}
-              className="touch-control-surface touch-util-btn flex h-8 min-w-13 cursor-pointer items-center justify-center border-2 border-[#cbd5e1] bg-[#1e293b]/90 px-1.5 font-mono text-[10px] font-extrabold tracking-wide text-[#f1f5f9] shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95"
+              className="touch-control-surface touch-util-btn flex h-8 min-w-13 cursor-pointer items-center justify-center whitespace-nowrap border-2 border-[#cbd5e1] bg-[#1e293b]/90 px-1.5 font-mono text-[10px] font-extrabold tracking-wide text-[#f1f5f9] shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95"
             >
               🪝 KANCA
             </button>
@@ -501,7 +606,7 @@ export function TouchControls({
             onPointerDown={handleDashDown}
             onPointerUp={handleDashUp}
             onPointerCancel={handleDashUp}
-            className={`touch-control-surface touch-util-btn flex h-8 min-w-14 cursor-pointer items-center justify-center border-2 px-2 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
+            className={`touch-control-surface touch-util-btn flex h-8 min-w-14 cursor-pointer items-center justify-center whitespace-nowrap border-2 px-2 font-mono text-[10px] font-extrabold tracking-wide shadow-[0_3px_0_rgba(5,9,18,0.75)] active:scale-95 ${
               dashReady
                 ? 'border-[#2dd4bf] bg-[#0f2e2b]/90 text-[#99f6e4]'
                 : 'border-[#3b4761] bg-[#141d30]/85 text-[#94a3b8]'
@@ -510,9 +615,21 @@ export function TouchControls({
             {dashReady ? '⚡ ATIL' : `${(combat.dashCooldownRemainingMs / 1000).toFixed(1)}s`}
           </button>
         </div>
+      </div>
 
-        {/* Primary Action Cluster: Attack/Mine, Special/Place, Jump */}
-        <div className="pointer-events-auto flex items-end gap-1">
+      {/* Group 4: Primary Action Cluster (Saldır/Kaz, Özel/Koy, Zıpla) */}
+      <div
+        data-testid="touch-group-actions"
+        className="pointer-events-none fixed"
+        style={{
+          left: `${actionsPos.centerX}px`,
+          top: `${actionsPos.centerY}px`,
+          transform: `translate(-50%, -50%) scale(${actionsScale})`,
+          transformOrigin: 'center center',
+          opacity: actionsGroup.opacity,
+        }}
+      >
+        <div className="pointer-events-auto flex items-end gap-1.5">
           <button
             type="button"
             tabIndex={-1}

@@ -1,7 +1,7 @@
 import { ErrorLogger } from './ErrorLogger';
 
 export const PWA_CACHE_PREFIX = 'elemental-rpg-';
-export const PWA_CACHE_NAME = 'elemental-rpg-v4.6.2';
+export const PWA_CACHE_NAME = 'elemental-rpg-v4.6.3';
 export const PWA_SW_URL = './sw.js';
 
 export interface ServiceWorkerEnvironment {

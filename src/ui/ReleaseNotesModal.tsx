@@ -189,13 +189,26 @@ const FINAL_FEATURE_CARDS: readonly FeatureHighlightCard[] = [
     id: 'ios-safari-v462',
     icon: '📱',
     title: 'iPhone / iOS Safari Tam Uyumluluk',
-    badge: 'v4.6.2 YENİ',
+    badge: 'v4.6.2',
     accentHex: '#38bdf8',
     summary:
       'Dynamic Island / çentik ve alt Home çubuğu safe-area koruması, 100dvh Safari çubuğu sabitlemesi ve dar yatay iPhone ekranlarına özel HUD/kontrol yerleşimi.',
     bullets: [
       '667×375, 844×390 ve 852×393 yatay iPhone ekranlarında üst HUD, 10 yuvalı hotbar, joystick, aksiyon tuşları ve tüm modallar taşma veya çakışma olmadan sığar',
       'iPhone Safari’de güvenli tam ekran ipucu (Paylaş → Ana Ekrana Ekle), dikey yönlendirme uyarısı ve visualViewport / orientationchange sonrası 150ms–350ms gecikmeli tuval yenilemesi',
+    ],
+  },
+  {
+    id: 'hud-touch-editor-v463',
+    icon: '🎛️',
+    title: 'Telefon/Tablet HUD & Kontrol Düzeni Editörü',
+    badge: 'v4.6.3 YENİ',
+    accentHex: '#f59e0b',
+    summary:
+      'Telefon, tablet ve masaüstü için ayrıştırılmış çakışmasız HUD kademeleri, katlanabilir eğitim çubuğu, %65–%115 küresel arayüz ölçeği ve sürükle-bırak dokunmatik düzen editörü.',
+    bullets: [
+      '5 kontrol grubunu (Joystick, 4’lü Büyü, Mod/Atıl, Saldır/Özel/Zıpla, Hotbar) ekranın her yerine taşıyın; boyut (0.6x–1.4x), saydamlık (%30–%100), Yatay/Dikey büyü dizilimi ve 3 hazır profille (Varsayılan / Kompakt Telefon / Solak) kaydedin',
+      '100dvh kesin sınır kilidiyle tablet ve telefonda alt kontroller asla ekran dışına taşmaz; eğitim kutusu tek satıra daraltılabilir ve tablet haritası kompakt S boyutunda açılır',
     ],
   },
 ];
@@ -210,10 +223,10 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
     <RpgModalShell
       testId="release-notes-modal"
       closeBtnTestId="release-notes-close-btn"
-      title="v4.6.2 — iPhone / iOS Safari Uyumluluk Yaması"
-      subtitle="Elemental Sandbox RPG v4.6.2 · 100dvh Safari Kilidi, Safe-Area Koruması, Dar Yatay iPhone Yerleşimi & visualViewport Yenilemesi · Kapatmak için Esc"
-      accentHex="#38bdf8"
-      icon={<span className="font-mono text-sm font-black text-[#bae6fd]">📱</span>}
+      title="v4.6.3 — Telefon/Tablet HUD & Özel Kontrol Editörü"
+      subtitle="Elemental Sandbox RPG v4.6.3 · Çakışmasız 3 Kademeli HUD, %65–%115 Arayüz Ölçeği & 5 Gruplu Sürükle-Bırak Kontrol Editörü · Kapatmak için Esc"
+      accentHex="#f59e0b"
+      icon={<span className="font-mono text-sm font-black text-[#fde68a]">🎛️</span>}
       maxWidthClass="max-w-3xl"
       heightClass="max-h-[92dvh]"
       zIndexClass="z-50"
@@ -222,7 +235,7 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9fb2cf]">
           <span>
-            Eski v0.3.3 – v4.6.1 kayıtların ve .json yedeklerin sıfır veri kaybıyla açılır.
+            Eski v0.3.3 – v4.6.2 kayıtların ve .json yedeklerin sıfır veri kaybıyla açılır.
           </span>
           <button
             type="button"
@@ -235,19 +248,19 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
         </div>
       }
     >
-      <div className="mb-3 border border-[#0369a1] bg-[#0a1e33] px-3 py-2 text-xs text-[#cbd8eb]">
+      <div className="mb-3 border border-[#b45309] bg-[#241808] px-3 py-2 text-xs text-[#cbd8eb]">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-extrabold text-[#bae6fd]">
-            ✦ Elemental Sandbox RPG v4.6.2 — iPhone / iOS Safari Uyumluluk Yaması
+          <span className="font-extrabold text-[#fde68a]">
+            ✦ Elemental Sandbox RPG v4.6.3 — Telefon/Tablet HUD &amp; Kontrol Düzeni Editörü
           </span>
-          <span className="border border-[#38bdf8]/60 bg-[#0e2d47] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#e0f2fe]">
-            100dvh · Safe-Area · 667×375 / 844×390 / 852×393
+          <span className="border border-[#f59e0b]/60 bg-[#36230a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#fef3c7]">
+            3 Kademeli HUD · 5 Grup Editör · %65–%115 Ölçek
           </span>
         </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-[#9fb2cf]">
-          iPhone Safari ve Ana Ekrana Ekle (PWA) modları için tam ekran yüksekliği (100dvh),
-          dokunmatik kaydırma/yakınlaştırma kilidi, Dynamic Island/Home çubuğu safe-area boşlukları,
-          çakışmasız dar yatay yerleşim ve gecikmeli tuval yeniden boyutlandırma iyileştirildi.
+        <p className="mt-1 text-[11px] leading-relaxed text-[#d6e2f2]">
+          Telefon ve tablet ekranlarında çakışan HUD panelleri ve ekran dışına taşan alt kontroller
+          giderildi. Ayarlar veya Duraklat menüsünden &quot;🎛️ Kontrol Düzenini Özelleştir&quot; ile
+          tüm dokunmatik grupları ve hotbar&apos;ı sürükleyip boyut/saydamlık ayarlayabilirsin.
         </p>
       </div>
 
