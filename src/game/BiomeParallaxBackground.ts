@@ -16,6 +16,40 @@ import {
   stepBiomeBlendWeights,
   type BiomeBlendWeights,
 } from './parallaxLogic';
+import { PIXEL_BG_KEYS } from './art/PixelSpriteManifest';
+import { pixelSpriteLoader } from './art/PixelSpriteLoader';
+
+interface ForestFireflySpec {
+  readonly normX: number;
+  readonly normY: number;
+  readonly driftSpeed: number;
+  readonly bobAmp: number;
+  readonly phase: number;
+  readonly color: number;
+  readonly radius: number;
+}
+
+function buildForestFireflies(count: number): readonly ForestFireflySpec[] {
+  const out: ForestFireflySpec[] = [];
+  let seed = 0x4f1e2d3c;
+  const next = (): number => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0xffffffff;
+  };
+  for (let i = 0; i < count; i += 1) {
+    const warm = next() > 0.42;
+    out.push({
+      normX: next(),
+      normY: 0.28 + next() * 0.56,
+      driftSpeed: 0.008 + next() * 0.014,
+      bobAmp: 4 + next() * 8,
+      phase: next() * Math.PI * 2,
+      color: warm ? 0xfef08a : 0x5eead4,
+      radius: next() > 0.65 ? 2.2 : 1.5,
+    });
+  }
+  return out;
+}
 
 export interface ParallaxUpdateContext {
   readonly dtSec: number;
@@ -109,6 +143,7 @@ function lerpHex(hexA: number, hexB: number, t: number): number {
  * Preallocates all Phaser objects once with zero per-frame allocations.
  */
 export class BiomeParallaxBackground {
+  private readonly scene: Phaser.Scene;
   private readonly skyGfx: Phaser.GameObjects.Graphics;
   private readonly celestialGfx: Phaser.GameObjects.Graphics;
   private readonly cloudLayer: Phaser.GameObjects.TileSprite;
@@ -116,6 +151,11 @@ export class BiomeParallaxBackground {
   private readonly farSkirtGfx: Phaser.GameObjects.Graphics;
   private readonly midLayers: Record<BiomeId, Phaser.GameObjects.TileSprite>;
   private readonly midSkirtGfx: Phaser.GameObjects.Graphics;
+  private forestSkyLayer: Phaser.GameObjects.TileSprite | null = null;
+  private forestTreesLayer: Phaser.GameObjects.TileSprite | null = null;
+  private forestTreesDisplayH = 256;
+  private readonly fireflyGfx: Phaser.GameObjects.Graphics;
+  private readonly fireflies: readonly ForestFireflySpec[];
   private readonly undergroundGfx: Phaser.GameObjects.Graphics;
   private readonly stars: readonly StarSpec[];
 
@@ -134,7 +174,9 @@ export class BiomeParallaxBackground {
   private destroyed = false;
 
   public constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     this.stars = buildDeterministicStars(38);
+    this.fireflies = buildForestFireflies(18);
 
     this.skyGfx = scene.add.graphics().setScrollFactor(0, 0).setDepth(-32);
     this.celestialGfx = scene.add.graphics().setScrollFactor(0, 0).setDepth(-28);
@@ -175,8 +217,37 @@ export class BiomeParallaxBackground {
     this.farSkirtGfx = scene.add.graphics().setScrollFactor(0, 0).setDepth(-19);
     this.midLayers = midMap;
     this.midSkirtGfx = scene.add.graphics().setScrollFactor(0, 0).setDepth(-13);
+    this.fireflyGfx = scene.add
+      .graphics()
+      .setScrollFactor(0, 0)
+      .setDepth(-10)
+      .setBlendMode(Phaser.BlendModes.ADD);
 
     this.undergroundGfx = scene.add.graphics().setScrollFactor(0, 0).setDepth(-8);
+    this.refreshPixelBackgrounds();
+  }
+
+  /** v5.1.0: Attaches real CC0 16-bit pixel-art forest parallax layers (NEAREST) with graceful procedural fallback. */
+  public refreshPixelBackgrounds(): void {
+    if (this.destroyed) {
+      return;
+    }
+    if (!this.forestSkyLayer && pixelSpriteLoader.hasLoadedTexture(this.scene, PIXEL_BG_KEYS.FOREST_SKY)) {
+      this.forestSkyLayer = this.scene.add
+        .tileSprite(this.camWidth * 0.5, 0, this.viewWidth + 32, this.viewHeight + 32, PIXEL_BG_KEYS.FOREST_SKY)
+        .setOrigin(0.5, 0)
+        .setScrollFactor(0, 0)
+        .setDepth(-30)
+        .setVisible(false);
+    }
+    if (!this.forestTreesLayer && pixelSpriteLoader.hasLoadedTexture(this.scene, PIXEL_BG_KEYS.FOREST_TREES)) {
+      this.forestTreesLayer = this.scene.add
+        .tileSprite(this.camWidth * 0.5, 0, this.viewWidth + 32, 256, PIXEL_BG_KEYS.FOREST_TREES)
+        .setOrigin(0.5, 0)
+        .setScrollFactor(0, 0)
+        .setDepth(-14)
+        .setVisible(false);
+    }
   }
 
   public setGraphicsQuality(quality: GraphicsQuality): void {
@@ -231,6 +302,23 @@ export class BiomeParallaxBackground {
 
       this.midLayers[biomeId].setPosition(cx, top + Math.round(this.viewHeight * 0.48));
       this.midLayers[biomeId].setSize(this.viewWidth + 32, PARALLAX_MID_HEIGHT);
+    }
+
+    this.refreshPixelBackgrounds();
+
+    if (this.forestSkyLayer) {
+      const skyScale = Math.max(1, (this.viewHeight + 16) / 272);
+      this.forestSkyLayer.setPosition(cx, top);
+      this.forestSkyLayer.setSize(this.viewWidth + 32, this.viewHeight + 32);
+      this.forestSkyLayer.setTileScale(skyScale, skyScale);
+    }
+
+    if (this.forestTreesLayer) {
+      const treesScale = Math.max(0.85, (this.viewHeight * 0.78) / 256);
+      this.forestTreesDisplayH = Math.ceil(256 * treesScale);
+      this.forestTreesLayer.setPosition(cx, top + this.viewHeight - this.forestTreesDisplayH);
+      this.forestTreesLayer.setSize(this.viewWidth + 32, this.forestTreesDisplayH);
+      this.forestTreesLayer.setTileScale(treesScale, treesScale);
     }
   }
 
@@ -340,10 +428,20 @@ export class BiomeParallaxBackground {
       }
     }
 
+    const forestWeight = this.weights.starter_forest ?? 0;
+    const hasPixelForestBg = this.forestSkyLayer !== null && this.forestTreesLayer !== null;
+
     for (const biomeId of ALL_PARALLAX_BIOME_IDS) {
       const farSprite = this.farLayers[biomeId];
       const midSprite = this.midLayers[biomeId];
       const weight = this.weights[biomeId];
+
+      // When real 16-bit PNG forest parallax layers are loaded, they replace procedural starter_forest hills
+      if (biomeId === 'starter_forest' && hasPixelForestBg) {
+        farSprite.setVisible(false);
+        midSprite.setVisible(false);
+        continue;
+      }
 
       const farAlpha =
         this.quality === 'performance'
@@ -374,10 +472,13 @@ export class BiomeParallaxBackground {
       }
     }
 
-    // 6b. v2.5.0 Continuous bottom skirt fills extending all the way past viewport bottom
+    // 6b. Continuous bottom skirt fills extending all the way past viewport bottom
     this.farSkirtGfx.clear();
     this.midSkirtGfx.clear();
-    if (surfaceVisibility >= 0.015) {
+    const nonForestSkirtAlpha = hasPixelForestBg
+      ? surfaceVisibility * Math.max(0, 1 - forestWeight)
+      : surfaceVisibility;
+    if (nonForestSkirtAlpha >= 0.015) {
       const skirtColors = computeBlendedSkirtColors(
         this.weights,
         palette.mountainTintHex,
@@ -385,15 +486,72 @@ export class BiomeParallaxBackground {
       );
       const farSkirtH = Math.max(0, viewBottom - vLayout.farSkirtTopY);
       if (farSkirtH > 0) {
-        this.farSkirtGfx.fillStyle(skirtColors.farSkirtHex, surfaceVisibility);
+        this.farSkirtGfx.fillStyle(skirtColors.farSkirtHex, nonForestSkirtAlpha);
         this.farSkirtGfx.fillRect(left - 16, vLayout.farSkirtTopY, w + 32, farSkirtH);
       }
       if (allowMidLayers) {
         const midSkirtH = Math.max(0, viewBottom - vLayout.midSkirtTopY);
         if (midSkirtH > 0) {
-          this.midSkirtGfx.fillStyle(skirtColors.midSkirtHex, surfaceVisibility);
+          this.midSkirtGfx.fillStyle(skirtColors.midSkirtHex, nonForestSkirtAlpha);
           this.midSkirtGfx.fillRect(left - 16, vLayout.midSkirtTopY, w + 32, midSkirtH);
         }
+      }
+    }
+
+    // 6c. v5.1.0 Real 16-Bit Pixel-Art Forest Parallax (bg_forest_sky.png + bg_forest_trees.png)
+    const pixelForestAlpha = forestWeight * surfaceVisibility;
+    if (this.forestSkyLayer) {
+      if (pixelForestAlpha >= 0.015) {
+        const skyTint = lerpHex(0xffffff, palette.mountainTintHex, 0.72);
+        this.forestSkyLayer.setVisible(true);
+        this.forestSkyLayer.y = top;
+        this.forestSkyLayer.tilePositionX = ctx.scrollX * 0.06;
+        this.forestSkyLayer.setAlpha(pixelForestAlpha);
+        this.forestSkyLayer.setTint(skyTint);
+      } else {
+        this.forestSkyLayer.setVisible(false);
+      }
+    }
+    if (this.forestTreesLayer) {
+      const treesAlpha = allowMidLayers ? pixelForestAlpha : pixelForestAlpha * 0.92;
+      if (treesAlpha >= 0.015) {
+        const treeTint = lerpHex(0xffffff, palette.midLayerTintHex, 0.76);
+        const verticalDelta = Math.max(
+          -18,
+          Math.min(28, Math.round((midY - (top + h * 0.48)) * 0.45))
+        );
+        const treesY = top + h - this.forestTreesDisplayH + 14 + verticalDelta;
+        this.forestTreesLayer.setVisible(true);
+        this.forestTreesLayer.y = treesY;
+        this.forestTreesLayer.tilePositionX = ctx.scrollX * 0.24;
+        this.forestTreesLayer.setAlpha(treesAlpha);
+        this.forestTreesLayer.setTint(treeTint);
+        const underTreesY = treesY + this.forestTreesDisplayH - 2;
+        if (underTreesY < viewBottom) {
+          this.midSkirtGfx.fillStyle(lerpHex(0x163824, treeTint, 0.35), treesAlpha);
+          this.midSkirtGfx.fillRect(left - 16, underTreesY, w + 32, viewBottom - underTreesY);
+        }
+      } else {
+        this.forestTreesLayer.setVisible(false);
+      }
+    }
+
+    this.fireflyGfx.clear();
+    if (this.quality !== 'performance' && forestWeight * surfaceVisibility > 0.06) {
+      const moteAlphaBase = forestWeight * surfaceVisibility * 0.62;
+      const moteCount = this.quality === 'high' ? this.fireflies.length : 9;
+      for (let i = 0; i < moteCount; i += 1) {
+        const ff = this.fireflies[i];
+        const pulse = 0.42 + 0.58 * Math.sin(this.animTimeSec * 2.4 + ff.phase);
+        const a = moteAlphaBase * pulse;
+        if (a <= 0.03) continue;
+        const wrappedX = (((ff.normX - (ctx.scrollX * 0.00032) + this.animTimeSec * ff.driftSpeed) % 1) + 1) % 1;
+        const fx = left + wrappedX * w;
+        const fy = top + ff.normY * h + Math.sin(this.animTimeSec * 1.45 + ff.phase) * ff.bobAmp;
+        this.fireflyGfx.fillStyle(ff.color, a * 0.35);
+        this.fireflyGfx.fillCircle(fx, fy, ff.radius * 2.4);
+        this.fireflyGfx.fillStyle(0xffffff, a * 0.88);
+        this.fireflyGfx.fillCircle(fx, fy, ff.radius * 0.65);
       }
     }
 
@@ -667,6 +825,11 @@ export class BiomeParallaxBackground {
     }
     this.farSkirtGfx.destroy();
     this.midSkirtGfx.destroy();
+    this.forestSkyLayer?.destroy();
+    this.forestSkyLayer = null;
+    this.forestTreesLayer?.destroy();
+    this.forestTreesLayer = null;
+    this.fireflyGfx.destroy();
     this.undergroundGfx.destroy();
   }
 }

@@ -1,5 +1,10 @@
 import Phaser from 'phaser';
 import { ASSET_KEYS, assetRegistry, type AssetKey } from '../../assets/AssetRegistry';
+import { itemIconOverrideLoader } from '../art/ItemIconOverrideLoader';
+import {
+  computeAspectFitWorldScale,
+  HELD_ITEM_OVERRIDE_MAX_WORLD_PX,
+} from '../art/ItemIconOverrideManifest';
 import {
   bakeHeroLoadoutTextures,
   destroyHeroLoadoutTextures,
@@ -77,6 +82,8 @@ import {
   OFFHAND_TORCH_FRONT_DEPTH,
   resolveOffhandTorchPosition,
 } from './offhandVisualLogic';
+import { pixelSpriteLoader } from '../art/PixelSpriteLoader';
+import { resolveSpriteFlipX, type PixelSpriteAction } from '../art/PixelSpriteManifest';
 
 export interface PlayerArmorVisuals {
   readonly helmetItemId: string | null;
@@ -193,6 +200,12 @@ function isEditableTarget(target: EventTarget | null): boolean {
 export class PlayerController {
   private readonly scene: Phaser.Scene;
   private readonly sprite: Phaser.GameObjects.Sprite;
+  private heroPixelSprite: Phaser.GameObjects.Sprite | null = null;
+  private heroPixelScale = 1;
+  private heroCurrentAnimKey = '';
+  private heroAttackCombo = 0;
+  private heroAttackRestartPending = false;
+  private heroDeadVisual = false;
   private readonly trailGraphics: Phaser.GameObjects.Graphics;
   private readonly grappleGraphics: Phaser.GameObjects.Graphics;
   private readonly weaponFxGraphics: Phaser.GameObjects.Graphics;
@@ -214,6 +227,7 @@ export class PlayerController {
   private lungeSpeedPx = 0;
   private flashTimerSec = 0;
   private flashTint = 0xffffff;
+  private iframeBlinkRemainingMs = 0;
   private isShieldedVisual = false;
   private isBlockingVisual = false;
   private isStunnedVisual = false;
@@ -230,6 +244,8 @@ export class PlayerController {
   private readonly bakedLoadoutCache = new Map<string, Readonly<Record<HeroPoseId, string>>>();
   private heldItemVisual: PlayerHeldItemVisual | null = null;
   private heldItemTextureKey: string | null = null;
+  private heldItemResolvedTexKey: string | null = null;
+  private heldItemBaseScale = 1;
   private offhandLightVisual: PlayerOffhandLightVisual | null = null;
   private offhandTextureKey: string | null = null;
   private ambientLightRatio = 1;
@@ -481,6 +497,11 @@ export class PlayerController {
     this.flashTimerSec = Math.max(this.flashTimerSec, durationMs / 1000);
   }
 
+  /** Visual-only white blink cue while player invulnerability frames (i-frames) are active. */
+  public setIframeBlinkRemainingMs(remainingMs: number): void {
+    this.iframeBlinkRemainingMs = Math.max(0, remainingMs);
+  }
+
   /** Visual-only hurt flinch pose timer (does not affect AABB). */
   public triggerHurtAnim(durationMs = 220): void {
     this.hurtAnimTimerMs = Math.max(this.hurtAnimTimerMs, Math.max(60, durationMs));
@@ -499,6 +520,48 @@ export class PlayerController {
     }
   }
 
+  /** v5.1.0: Attaches the real 16-bit Hero Knight pixel-art sprite sheet (~40px visual height, automatic foot pivot). */
+  public attachHeroPixelSprite(): void {
+    this.heroPixelSprite?.destroy();
+    this.heroPixelSprite = null;
+    this.heroCurrentAnimKey = '';
+
+    if (!pixelSpriteLoader.isFamilyReady(this.scene, 'hero')) {
+      this.sprite.setVisible(true);
+      return;
+    }
+
+    const texKey = pixelSpriteLoader.getActionTextureKey(this.scene, 'hero', 'idle');
+    if (!texKey) {
+      this.sprite.setVisible(true);
+      return;
+    }
+
+    const placement = pixelSpriteLoader.getPlacement(this.scene, 'hero', 40);
+    this.heroPixelScale = placement.scale;
+    const riderX = Math.round(this.body.x + this.body.width / 2);
+    const riderY = Math.round(this.body.y + this.body.height);
+
+    this.heroPixelSprite = this.scene.add
+      .sprite(riderX, riderY, texKey)
+      .setOrigin(placement.originX, placement.originY)
+      .setScale(placement.scale)
+      .setDepth(20);
+
+    const idleAnim = pixelSpriteLoader.getActionAnimKey(this.scene, 'hero', 'idle');
+    if (idleAnim) {
+      this.heroPixelSprite.play(idleAnim);
+      this.heroCurrentAnimKey = idleAnim;
+    }
+
+    this.sprite.setVisible(false);
+  }
+
+  /** Sets dead visual pose so Hero Knight plays its death animation on defeat. */
+  public setDeadVisual(isDead: boolean): void {
+    this.heroDeadVisual = isDead;
+  }
+
   /** Visual-only held weapon/tool swing animation (slash, thrust, bash, mine, or bow_release). */
   public triggerWeaponSwing(
     durationMs = 185,
@@ -507,6 +570,10 @@ export class PlayerController {
     this.weaponSwingTotalMs = Math.max(90, durationMs);
     this.weaponSwingRemainingMs = this.weaponSwingTotalMs;
     this.weaponSwingStyle = style;
+    if (style !== 'mine' && style !== 'bow_release') {
+      this.heroAttackCombo = (this.heroAttackCombo + 1) % 2;
+      this.heroAttackRestartPending = true;
+    }
   }
 
   /** Consumes one-shot flag indicating a Shift Dash was initiated this frame (for SFX/particles). */
@@ -1603,6 +1670,10 @@ export class PlayerController {
     if (this.flashTimerSec > 0) {
       this.sprite.setTint(this.flashTint);
       this.sprite.setAlpha(1);
+    } else if (this.iframeBlinkRemainingMs > 0) {
+      const blinkWhite = Math.floor(this.iframeBlinkRemainingMs / 70) % 2 === 0;
+      this.sprite.setTint(blinkWhite ? 0xffffff : 0xbae6fd);
+      this.sprite.setAlpha(blinkWhite ? 0.52 : 0.92);
     } else if (this.dashState.isInvulnerable) {
       this.sprite.setTint(0x7dd3fc);
       this.sprite.setAlpha(0.62);
@@ -1658,19 +1729,92 @@ export class PlayerController {
       }
     }
 
-    const activePose = resolveHeroPoseId(this.animState, this.animFrame, this.isMountedVisual);
-    const bakedKey = this.activeBakedPoseKeys?.[activePose];
-    if (bakedKey && this.scene.textures.exists(bakedKey)) {
-      if (bakedKey !== this.currentTextureKey) {
-        this.sprite.setTexture(bakedKey);
-        this.currentTextureKey = bakedKey;
+    if (this.heroPixelSprite) {
+      this.sprite.setVisible(false);
+      this.heroPixelSprite.setVisible(true);
+      this.heroPixelSprite.setPosition(riderX, riderY);
+      this.heroPixelSprite.setScale(
+        this.heroPixelScale * visualScaleX,
+        this.heroPixelScale * visualScaleY
+      );
+      this.heroPixelSprite.setRotation(!this.body.grounded ? airTilt * 0.4 : 0);
+      this.heroPixelSprite.setFlipX(resolveSpriteFlipX('hero', facingDir as 1 | -1));
+
+      if (this.flashTimerSec > 0) {
+        this.heroPixelSprite.setTint(this.flashTint);
+        this.heroPixelSprite.setAlpha(1);
+      } else if (this.iframeBlinkRemainingMs > 0) {
+        const blinkWhite = Math.floor(this.iframeBlinkRemainingMs / 70) % 2 === 0;
+        this.heroPixelSprite.setTint(blinkWhite ? 0xffffff : 0xbae6fd);
+        this.heroPixelSprite.setAlpha(blinkWhite ? 0.54 : 0.92);
+      } else if (this.dashState.isInvulnerable) {
+        this.heroPixelSprite.setTint(0x7dd3fc);
+        this.heroPixelSprite.setAlpha(0.64);
+      } else if (this.statusTintVisual !== null) {
+        this.heroPixelSprite.setTint(this.statusTintVisual);
+        this.heroPixelSprite.setAlpha(1);
+      } else if (this.ambientLightRatio < 0.98) {
+        this.heroPixelSprite.setTint(this.currentAmbientTint);
+        this.heroPixelSprite.setAlpha(1);
+      } else {
+        this.heroPixelSprite.clearTint();
+        this.heroPixelSprite.setAlpha(1);
+      }
+
+      const isMeleeAttackSwing =
+        this.weaponSwingRemainingMs > 0 &&
+        this.weaponSwingStyle !== 'mine' &&
+        this.weaponSwingStyle !== 'bow_release' &&
+        this.heldItemVisual?.kind === 'weapon' &&
+        this.heldItemVisual.weaponType !== 'bow' &&
+        this.heldItemVisual.weaponType !== 'crossbow' &&
+        this.heldItemVisual.weaponType !== 'spellbook';
+
+      let heroAction: PixelSpriteAction = 'idle';
+      if (this.heroDeadVisual) {
+        heroAction = 'death';
+      } else if (this.hurtAnimTimerMs > 0) {
+        heroAction = 'hit';
+      } else if (isMeleeAttackSwing) {
+        heroAction = this.heroAttackCombo === 0 ? 'attack1' : 'attack2';
+      } else if (!this.body.grounded && !this.isClimbing && !this.isInWaterVisual) {
+        heroAction = this.body.vy < -20 ? 'jump' : 'fall';
+      } else if (
+        Math.abs(this.body.vx) > 8 ||
+        (this.isClimbing && Math.abs(this.body.vy) > 4) ||
+        this.isInWaterVisual
+      ) {
+        heroAction = 'move';
+      }
+
+      const animKey = pixelSpriteLoader.getActionAnimKey(this.scene, 'hero', heroAction);
+      if (animKey) {
+        const shouldRestartAttack =
+          this.heroAttackRestartPending &&
+          (heroAction === 'attack1' || heroAction === 'attack2');
+        if (animKey !== this.heroCurrentAnimKey || shouldRestartAttack) {
+          this.heroPixelSprite.play(animKey, false);
+          this.heroCurrentAnimKey = animKey;
+          if (shouldRestartAttack) {
+            this.heroAttackRestartPending = false;
+          }
+        }
       }
     } else {
-      const defaultKey = this.resolveDefaultAnimationAssetKey(activePose);
-      if (defaultKey !== this.currentTextureKey) {
-        const safeKey = assetRegistry.ensureTexture(this.scene, defaultKey);
-        this.sprite.setTexture(safeKey);
-        this.currentTextureKey = safeKey;
+      const activePose = resolveHeroPoseId(this.animState, this.animFrame, this.isMountedVisual);
+      const bakedKey = this.activeBakedPoseKeys?.[activePose];
+      if (bakedKey && this.scene.textures.exists(bakedKey)) {
+        if (bakedKey !== this.currentTextureKey) {
+          this.sprite.setTexture(bakedKey);
+          this.currentTextureKey = bakedKey;
+        }
+      } else {
+        const defaultKey = this.resolveDefaultAnimationAssetKey(activePose);
+        if (defaultKey !== this.currentTextureKey) {
+          const safeKey = assetRegistry.ensureTexture(this.scene, defaultKey);
+          this.sprite.setTexture(safeKey);
+          this.currentTextureKey = safeKey;
+        }
       }
     }
 
@@ -1735,10 +1879,24 @@ export class PlayerController {
       return;
     }
 
-    if (held.iconKey !== this.heldItemTextureKey) {
-      const safeKey = assetRegistry.ensureIconTexture(this.scene, held.iconKey);
-      this.heldItemSprite.setTexture(safeKey);
+    const overrideTex = itemIconOverrideLoader.resolvePhaserOverrideTexture(
+      this.scene,
+      held.iconKey
+    );
+    const desiredTexKey = overrideTex
+      ? overrideTex.textureKey
+      : assetRegistry.ensureIconTexture(this.scene, held.iconKey);
+    if (held.iconKey !== this.heldItemTextureKey || desiredTexKey !== this.heldItemResolvedTexKey) {
+      this.heldItemSprite.setTexture(desiredTexKey);
       this.heldItemTextureKey = held.iconKey;
+      this.heldItemResolvedTexKey = desiredTexKey;
+      this.heldItemBaseScale = overrideTex
+        ? computeAspectFitWorldScale(
+            overrideTex.width,
+            overrideTex.height,
+            HELD_ITEM_OVERRIDE_MAX_WORLD_PX
+          )
+        : 1;
     }
 
     const facingDir = this.body.facing === 'left' ? -1 : 1;
@@ -1919,7 +2077,12 @@ export class PlayerController {
     }
 
     const useCenterOrigin = isBlock || wType === 'spellbook' || wType === 'crossbow';
-    this.heldItemSprite.setVisible(true);
+    const handledByHeroPixelSprite =
+      this.heroPixelSprite !== null &&
+      held.kind === 'weapon' &&
+      wType !== 'crossbow' &&
+      wType !== 'spellbook';
+    this.heldItemSprite.setVisible(!handledByHeroPixelSprite);
     this.heldItemSprite.setPosition(Math.round(cx + offsetX), Math.round(handY + offsetY));
     this.heldItemSprite.setFlipX(facingDir < 0);
     this.heldItemSprite.setFlipY(false);
@@ -1928,7 +2091,7 @@ export class PlayerController {
       useCenterOrigin ? 0.5 : 0.78
     );
     this.heldItemSprite.setRotation(rotationRad);
-    this.heldItemSprite.setScale(scale);
+    this.heldItemSprite.setScale(scale * this.heldItemBaseScale);
     this.heldItemSprite.setAlpha(this.dashState.isInvulnerable ? 0.62 : 1);
     if (!held.isSelfLuminous && this.ambientLightRatio < 0.98) {
       this.heldItemSprite.setTint(this.currentAmbientTint);
@@ -2121,6 +2284,8 @@ export class PlayerController {
     this.weaponFxGraphics.destroy();
     this.heldItemSprite.destroy();
     this.offhandItemSprite.destroy();
+    this.heroPixelSprite?.destroy();
+    this.heroPixelSprite = null;
     this.sprite.destroy();
   }
 }

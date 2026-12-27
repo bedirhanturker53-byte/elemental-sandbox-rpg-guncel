@@ -107,6 +107,11 @@ function PixelSpriteImg({
       width={size}
       height={size}
       draggable={false}
+      onError={(e) => {
+        if (iconKey) {
+          assetRegistry.handleIconImgError(iconKey, e.currentTarget);
+        }
+      }}
       style={{ imageRendering: 'pixelated', width: `${size}px`, height: `${size}px` }}
       className={`pixel-icon object-contain ${masked ? 'opacity-35 brightness-0' : ''}`}
     />

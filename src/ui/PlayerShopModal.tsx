@@ -35,6 +35,7 @@ interface SellableEntry {
   readonly slotIndex: number;
   readonly slot: InventorySlot;
   readonly name: string;
+  readonly iconKey: string;
   readonly iconUrl: string | null;
   readonly recommendedPrice: number;
 }
@@ -89,6 +90,7 @@ export function PlayerShopModal({
           slotIndex: i,
           slot,
           name: def.name,
+          iconKey: def.iconKey,
           iconUrl: assetRegistry.getIconDataUrl(def.iconKey),
           recommendedPrice: computeRecommendedPriceCopper(
             def,
@@ -305,6 +307,11 @@ export function PlayerShopModal({
                           <img
                             src={iconUrl}
                             alt={itemDef?.name ?? listing.itemId}
+                            onError={(e) => {
+                              if (itemDef) {
+                                assetRegistry.handleIconImgError(itemDef.iconKey, e.currentTarget);
+                              }
+                            }}
                             className="pixel-icon h-7 w-7 object-contain"
                           />
                         ) : (
@@ -437,6 +444,9 @@ export function PlayerShopModal({
                           <img
                             src={entry.iconUrl}
                             alt={entry.name}
+                            onError={(e) =>
+                              assetRegistry.handleIconImgError(entry.iconKey, e.currentTarget)
+                            }
                             className="pixel-icon h-5 w-5 object-contain"
                           />
                         ) : (

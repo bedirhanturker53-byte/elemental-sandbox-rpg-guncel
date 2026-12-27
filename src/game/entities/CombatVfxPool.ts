@@ -10,6 +10,7 @@ import {
   type CombatVfxPoolState,
   type CombatVfxSlot,
 } from './combatVfxLogic';
+import type { ModernVfxLayer } from '../art/ModernVfxLayer';
 
 const ELEMENT_VFX_COLORS: Readonly<
   Record<string, { readonly primary: number; readonly accent: number }>
@@ -42,6 +43,7 @@ export function getElementVfxColors(element?: ElementId | 'physical'): {
 export class CombatVfxPool {
   private readonly graphics: Phaser.GameObjects.Graphics;
   private readonly state: CombatVfxPoolState;
+  private modernVfx: ModernVfxLayer | null = null;
   private quality: GraphicsQuality = 'high';
   private activeBudget: number = COMBAT_VFX_POOL_CAPACITY;
   private destroyed = false;
@@ -51,6 +53,10 @@ export class CombatVfxPool {
     this.activeBudget = this.state.capacity;
     this.graphics = scene.add.graphics();
     this.graphics.setDepth(30);
+  }
+
+  public setModernVfxLayer(layer: ModernVfxLayer | null): void {
+    this.modernVfx = layer;
   }
 
   public getCapacity(): number {
@@ -83,6 +89,21 @@ export class CombatVfxPool {
   ): void {
     if (this.destroyed) return;
     const palette = getElementVfxColors(element);
+    if (this.modernVfx) {
+      this.modernVfx.spawnSmearArc(
+        'sword',
+        x,
+        y,
+        angleRad,
+        Math.max(0.75, radiusPx / 32),
+        palette.primary,
+        durationMs + 30
+      );
+      if (element && element !== 'physical') {
+        this.modernVfx.spawnLightHalo(x, y, radiusPx * 0.72, palette.primary, durationMs, 0.48);
+      }
+      return;
+    }
     spawnCombatVfxInPool(
       this.state,
       {
@@ -136,6 +157,12 @@ export class CombatVfxPool {
   ): void {
     if (this.destroyed) return;
     const palette = getElementVfxColors(element);
+    if (this.modernVfx) {
+      this.modernVfx.spawnLightHalo(x, y, maxRadiusPx, palette.primary, durationMs, 0.72);
+      this.modernVfx.spawnImpactFlash(x, y, palette.accent, Math.max(0.75, maxRadiusPx / 42));
+      this.modernVfx.spawnGravitySparks(x, y, 7, palette.primary, 150, true);
+      return;
+    }
     spawnCombatVfxInPool(
       this.state,
       {
@@ -167,6 +194,18 @@ export class CombatVfxPool {
     }
   ): void {
     if (this.destroyed) return;
+    if (this.modernVfx) {
+      this.modernVfx.spawnLightningRibbon(
+        x1,
+        y1,
+        x2,
+        y2,
+        options?.color ?? 0x38bdf8,
+        options?.accentColor ?? 0xf0f9ff,
+        options?.durationMs ?? 240
+      );
+      return;
+    }
     const dist = Math.hypot(x2 - x1, y2 - y1);
     const autoSegments = Math.max(5, Math.min(12, Math.round(dist / 22)));
     spawnCombatVfxInPool(
@@ -197,6 +236,11 @@ export class CombatVfxPool {
     durationMs: number = 260
   ): void {
     if (this.destroyed) return;
+    if (this.modernVfx) {
+      this.modernVfx.spawnLightHalo(x, y, maxRadiusPx, color, durationMs, 0.65);
+      this.modernVfx.spawnImpactFlash(x, y, accentColor, Math.max(0.6, maxRadiusPx / 46));
+      return;
+    }
     spawnCombatVfxInPool(
       this.state,
       {

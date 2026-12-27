@@ -91,20 +91,24 @@ function recipeMatchesStationFilter(recipe: RecipeData, filter: StationFilter): 
   return Boolean(recipe.alternativeStations?.some((alt) => alt.type === filter));
 }
 
-const STATION_FILTER_OPTIONS: readonly { readonly id: StationFilter; readonly label: string }[] = [
-  { id: 'all', label: 'Tümü' },
-  { id: 'hand', label: 'Elle' },
-  { id: 'workbench', label: 'Tezgâh' },
-  { id: 'furnace', label: 'Fırın' },
-  { id: 'anvil', label: 'Örs' },
-  { id: 'alchemy_table', label: 'Simya' },
-  { id: 'campfire', label: 'Ateş' },
-  { id: 'loom', label: 'Dokuma' },
-  { id: 'elemental_forge', label: 'Element Ocağı' },
-  { id: 'mechanical_workbench', label: 'Mekanik' },
-  { id: 'jewelcrafting_table', label: 'Mücevher' },
-  { id: 'ancient_forge', label: 'Kadim Ocak' },
-  { id: 'tinkerer_workbench', label: '⚒ Birleştirme' },
+const STATION_FILTER_OPTIONS: readonly {
+  readonly id: StationFilter;
+  readonly icon: string;
+  readonly label: string;
+}[] = [
+  { id: 'all', icon: '✦', label: 'Tümü' },
+  { id: 'hand', icon: '✋', label: 'Elle' },
+  { id: 'workbench', icon: '🪵', label: 'Tezgâh' },
+  { id: 'furnace', icon: '🔥', label: 'Fırın' },
+  { id: 'anvil', icon: '⚒', label: 'Örs' },
+  { id: 'alchemy_table', icon: '⚗', label: 'Simya' },
+  { id: 'campfire', icon: '🏕', label: 'Ateş' },
+  { id: 'loom', icon: '🧵', label: 'Dokuma' },
+  { id: 'elemental_forge', icon: '🌋', label: 'Element' },
+  { id: 'mechanical_workbench', icon: '⚙', label: 'Mekanik' },
+  { id: 'jewelcrafting_table', icon: '💎', label: 'Mücevher' },
+  { id: 'ancient_forge', icon: '🏛', label: 'Kadim' },
+  { id: 'tinkerer_workbench', icon: '🔧', label: 'Birleştir' },
 ];
 
 const CATEGORY_OPTIONS: readonly { readonly id: string; readonly label: string }[] = [
@@ -155,6 +159,7 @@ export function CraftingModal({
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
   const [materialFilterItemId, setMaterialFilterItemId] = useState<string | null>(null);
+  const [showQualityDetails, setShowQualityDetails] = useState<boolean>(false);
   const [hoveredBagSlot, setHoveredBagSlot] = useState<{
     readonly slot: InventorySlot;
     readonly x: number;
@@ -165,6 +170,7 @@ export function CraftingModal({
     if (open) {
       setStationFilter(initialStationFilter);
       setHoveredBagSlot(null);
+      setShowQualityDetails(false);
       if (typeof window !== 'undefined') {
         setShowBagPanel(window.innerWidth >= 1024);
       }
@@ -404,35 +410,34 @@ export function CraftingModal({
       closeBtnTestId="crafting-close-btn"
       icon={<span className="text-base">⚒</span>}
       title="Üretim & Tarifler"
-      subtitle="Anlık Arama · Hızlı Üretim · Yakındaki Sandıklardan Otomatik Kullanım"
       accentHex="#4ade80"
       maxWidthClass={showBagPanel && inventory ? 'max-w-6xl' : 'max-w-5xl'}
-      heightClass="h-[min(92dvh,640px)] max-h-[92dvh]"
+      heightClass="h-[min(92dvh,680px)] max-h-[92dvh]"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden"
       onClose={onClose}
       headerRight={
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {inventory && (
             <button
               type="button"
               data-testid="crafting-bag-toggle"
               aria-pressed={showBagPanel}
               onClick={() => setShowBagPanel((prev) => !prev)}
-              className={`cursor-pointer border px-2 py-1 text-[10.5px] font-bold transition-colors ${
+              className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
                 showBagPanel
                   ? 'border-[#f2b749] bg-[#36260c] text-[#fef08a]'
                   : 'border-[#334155] bg-[#0f172a] text-[#cbd5e1] hover:border-[#60a5fa]'
               }`}
-              title="Çantandaki malzemeleri ve saflık yıldızlarını görüntüle / malzemeye göre tarif filtrele"
+              title="Çantandaki malzemeleri görüntüle ve malzemeye göre tarif filtrele"
             >
-              📦 Çantam ({bagSummary.usedSlots}/{bagSummary.totalSlots})
+              📦 Çanta ({bagSummary.usedSlots}/{bagSummary.totalSlots})
             </button>
           )}
           <span
             data-testid="crafting-unlocked-count"
-            className="border border-[#2f456b] bg-[#0b1426] px-2 py-1 font-mono text-[11px] font-bold text-[#cbd5e1]"
+            className="rounded-md border border-[#2f456b] bg-[#0b1426] px-2.5 py-1 font-mono text-xs font-bold text-[#cbd5e1]"
           >
-            {snapshot.unlockedCount}/{snapshot.totalCount} Açık
+            {snapshot.unlockedCount}/{snapshot.totalCount}
           </span>
           <button
             type="button"
@@ -446,16 +451,14 @@ export function CraftingModal({
                     : 'pure_first',
               })
             }
-            className={`cursor-pointer border px-2 py-1 text-[10.5px] font-bold transition-colors ${
+            className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
               snapshot.purityPreference === 'pure_first'
                 ? 'border-[#38bdf8] bg-[#0d2e42] text-[#bae6fd]'
                 : 'border-[#334155] bg-[#0f172a] text-[#cbd5e1]'
             }`}
             title="Cevher/Külçe/Mücevher tüketiminde önce Saf/Kusursuz yoksa Standart mı kullanılacağını seç"
           >
-            {snapshot.purityPreference === 'pure_first'
-              ? '✦ Önce Saf'
-              : 'Önce Standart'}
+            {snapshot.purityPreference === 'pure_first' ? '✦ Önce Saf' : 'Standart'}
           </button>
           <button
             type="button"
@@ -466,61 +469,36 @@ export function CraftingModal({
                 enabled: !snapshot.useNearbyChests,
               })
             }
-            className={`cursor-pointer border px-2 py-1 text-[10.5px] font-bold transition-colors ${
+            className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
               snapshot.useNearbyChests
                 ? 'border-[#34d399] bg-[#10382d] text-[#a7f3d0]'
                 : 'border-[#334155] bg-[#0f172a] text-[#94a3b8]'
             }`}
-            title="8 blok içindeki sandıklardaki malzemeleri üretimde kullan"
+            title="8 blok içindeki sandıklardaki malzemeleri üretimde otomatik kullan"
           >
-            📦 Sandık ({snapshot.nearbyChestCount}): {snapshot.useNearbyChests ? 'Açık' : 'Kapalı'}
+            📦 Sandık ({snapshot.nearbyChestCount})
           </button>
-        </div>
-      }
-      footer={
-        <div
-          data-testid="crafting-nearby-stations"
-          className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]"
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-bold text-[#8ba5c9]">Yakındaki İstasyonlar:</span>
-            {nearbyStationList.length > 0 ? (
-              nearbyStationList.map(([stationKey, lvl]) => (
-                <span
-                  key={stationKey}
-                  className="border border-[#34d399]/60 bg-[#0d2d25] px-1.5 py-0.5 font-semibold text-[#86efac]"
-                >
-                  ✓ {STATION_DISPLAY_NAMES[stationKey]} Sv.{lvl}
-                </span>
-              ))
-            ) : (
-              <span className="text-[#6d85aa]">Yalnızca Elle Üretim</span>
-            )}
-          </div>
-          <span className="font-mono text-[10px] text-[#7c95ba]">
-            Çift Tık: Hızlı Üret · C veya Esc: Kapat
-          </span>
         </div>
       }
     >
       <div
-        className={`grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-hidden p-2.5 sm:gap-3 sm:p-3.5 ${
+        className={`grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden p-3 sm:gap-3.5 sm:p-4 ${
           showBagPanel && inventory
             ? 'sm:grid-cols-[1.12fr_1fr] lg:grid-cols-[1.06fr_1fr_0.82fr]'
             : 'sm:grid-cols-[1.12fr_1fr]'
         }`}
       >
-        {/* LEFT PANE: Search, Craftable Toggle, Station/Category Filters & Recipe List */}
+        {/* LEFT PANE: Search, Craftable Toggle, Single-Row Scrollable Station Strip & Recipe List */}
         <div
           className={`${
             showBagPanel && inventory ? 'hidden lg:flex' : 'flex'
-          } min-h-0 min-w-0 flex-col gap-2 overflow-hidden`}
+          } min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden`}
         >
           {/* Search + Craftable Toggle + Category Select */}
-          <div className="rpg-subpanel flex shrink-0 flex-col gap-1.5 p-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="rpg-subpanel flex shrink-0 flex-col gap-2 p-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[140px] flex-1">
-                <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs text-[#6e87ac]">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#6e87ac]">
                   🔍
                 </span>
                 <input
@@ -529,13 +507,13 @@ export function CraftingModal({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tarif veya eşya ara..."
-                  className="w-full border border-[#2f456b] bg-[#08101f] py-1 pl-7 pr-6 text-xs text-[#e6eefb] placeholder-[#657ea3] focus:border-[#4ade80] focus:outline-none"
+                  className="w-full rounded-md border border-[#2f456b] bg-[#08101f] py-1.5 pl-8 pr-7 text-xs text-[#e6eefb] placeholder-[#657ea3] focus:border-[#4ade80] focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer text-[11px] text-[#8ba5c9] hover:text-white"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-xs text-[#8ba5c9] hover:text-white"
                   >
                     ✕
                   </button>
@@ -548,38 +526,38 @@ export function CraftingModal({
                 onClick={() =>
                   setStatusFilter((prev) => (prev === 'craftable' ? 'all' : 'craftable'))
                 }
-                className={`cursor-pointer border px-2 py-1 text-[10.5px] font-bold transition-colors ${
+                className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-bold transition-colors ${
                   statusFilter === 'craftable'
                     ? 'border-[#4ade80] bg-[#103c2e] text-[#a7f3d0]'
                     : 'border-[#2f456b] bg-[#0c1629] text-[#a5bbd9] hover:border-[#4ade80]/70 hover:text-white'
                 }`}
               >
-                ✓ Sadece Üretilebilir
+                ✓ Üretilebilir
               </button>
             </div>
 
             {materialFilterItemId && (
               <div
                 data-testid="crafting-material-filter-chip"
-                className="flex items-center justify-between gap-2 border border-[#38bdf8]/75 bg-[#0b253d] px-2 py-1 text-[10px] font-bold text-[#bae6fd]"
+                className="flex items-center justify-between gap-2 rounded-md border border-[#38bdf8]/75 bg-[#0b253d] px-2.5 py-1.5 text-xs font-bold text-[#bae6fd]"
               >
                 <span className="truncate">
-                  🔍 Malzeme Filtresi: {materialFilterDef?.name ?? materialFilterItemId}
+                  🔍 Malzeme: {materialFilterDef?.name ?? materialFilterItemId}
                 </span>
                 <button
                   type="button"
                   data-testid="crafting-clear-material-filter"
                   onClick={() => setMaterialFilterItemId(null)}
-                  className="shrink-0 cursor-pointer border border-[#38bdf8]/60 bg-[#081a2c] px-1.5 py-0.5 text-[9.5px] text-white hover:bg-[#133859]"
+                  className="shrink-0 cursor-pointer rounded border border-[#38bdf8]/60 bg-[#081a2c] px-2 py-0.5 text-xs text-white hover:bg-[#133859]"
                 >
-                  ✕ Temizle
+                  ✕
                 </button>
               </div>
             )}
 
             {/* Secondary Status & Category Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
                     { id: 'all', label: 'Tümü' },
@@ -592,7 +570,7 @@ export function CraftingModal({
                     type="button"
                     data-testid={`status-filter-${st.id}`}
                     onClick={() => setStatusFilter(st.id)}
-                    className={`cursor-pointer border px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`cursor-pointer rounded-md border px-2 py-1 text-xs font-bold ${
                       statusFilter === st.id
                         ? 'border-[#f2b749] bg-[#3b290c] text-[#fef08a]'
                         : 'border-[#263856] bg-[#0b1324] text-[#94adc9] hover:text-white'
@@ -607,7 +585,7 @@ export function CraftingModal({
                 data-testid="crafting-category-select"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="cursor-pointer border border-[#2f456b] bg-[#08101f] px-1.5 py-0.5 text-[10px] font-semibold text-[#dbe7f8] focus:border-[#4ade80] focus:outline-none"
+                className="cursor-pointer rounded-md border border-[#2f456b] bg-[#08101f] px-2 py-1 text-xs font-semibold text-[#dbe7f8] focus:border-[#4ade80] focus:outline-none"
               >
                 {CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.id} value={opt.id}>
@@ -617,29 +595,52 @@ export function CraftingModal({
               </select>
             </div>
 
-            {/* Station Chips */}
-            <div className="rpg-scroll flex max-h-[44px] flex-wrap items-center gap-1 overflow-y-auto md:max-h-none">
+            {/* Single-Row Horizontally Scrollable Icon + Short Label Station Strip */}
+            <div
+              data-testid="crafting-station-strip"
+              className="rpg-scroll-x flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1"
+              title={
+                nearbyStationList.length > 0
+                  ? `Yakındaki İstasyonlar: ${nearbyStationList
+                      .map(([k, lvl]) => `${STATION_DISPLAY_NAMES[k]} Sv.${lvl}`)
+                      .join(', ')}`
+                  : 'Yakında üretim istasyonu yok (Elle üretim)'
+              }
+            >
               {STATION_FILTER_OPTIONS.map((opt) => {
                 const active = stationFilter === opt.id;
-                const isNearby =
-                  opt.id !== 'all' &&
-                  opt.id !== 'hand' &&
-                  (snapshot.nearbyStations[opt.id] ?? 0) > 0;
+                const nearbyLvl =
+                  opt.id !== 'all' && opt.id !== 'hand'
+                    ? (snapshot.nearbyStations[opt.id] ?? 0)
+                    : 0;
+                const isNearby = nearbyLvl > 0;
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     data-testid={`station-filter-${opt.id}`}
                     onClick={() => setStationFilter(opt.id)}
-                    className={`cursor-pointer border px-1.5 py-0.5 text-[9.5px] font-bold transition-colors ${
+                    title={
+                      isNearby
+                        ? `${opt.label} (Yakında · Sv.${nearbyLvl})`
+                        : opt.label
+                    }
+                    className={`flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-bold transition-colors ${
                       active
                         ? 'border-[#4ade80] bg-[#123d30] text-[#ecfdf5]'
                         : isNearby
-                          ? 'border-[#34d399]/50 bg-[#0d2224] text-[#86efac] hover:border-[#4ade80]'
+                          ? 'border-[#34d399]/60 bg-[#0d2224] text-[#86efac] hover:border-[#4ade80]'
                           : 'border-[#253754] bg-[#0b1324] text-[#8ea6c8] hover:border-[#4c6b9c] hover:text-white'
                     }`}
                   >
-                    {opt.label}
+                    <span aria-hidden="true">{opt.icon}</span>
+                    <span>{opt.label}</span>
+                    {isNearby && (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-[#4ade80]"
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -649,10 +650,10 @@ export function CraftingModal({
           {/* Scrollable Recipe Rows */}
           <div
             data-testid="crafting-recipe-list"
-            className="rpg-subpanel rpg-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-1.5"
+            className="rpg-subpanel rpg-scroll flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-2"
           >
             {filteredRecipes.length === 0 ? (
-              <div className="py-8 text-center text-xs text-[#7c95ba]">
+              <div className="py-10 text-center text-xs text-[#7c95ba]">
                 Filtreye uygun tarif bulunamadı.
               </div>
             ) : (
@@ -712,17 +713,17 @@ export function CraftingModal({
                           ? rowBorderHex
                           : '#22334f',
                     }}
-                    className={`flex cursor-pointer items-center justify-between gap-2 border px-2 py-1.5 text-left transition-colors ${
+                    className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors ${
                       isSelected
                         ? 'bg-[#1a2b4a]'
                         : isCraftable
                           ? 'bg-[#0e1a30] hover:bg-[#142340]'
-                          : 'bg-[#091121] opacity-72 hover:opacity-95'
+                          : 'bg-[#091121] opacity-75 hover:opacity-95'
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <div
-                        className="flex h-8 w-8 shrink-0 items-center justify-center border bg-[#070e1c]"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-[#070e1c]"
                         style={{
                           borderColor: rowIconBorderHex,
                           boxShadow: `inset 0 0 6px ${rowIconGlowRgba}`,
@@ -731,18 +732,18 @@ export function CraftingModal({
                         {item ? (
                           <PixelIcon
                             iconKey={item.iconKey}
-                            size={22}
+                            size={24}
                             alt={item.name}
                             className={`pixel-icon ${view.status === 'locked' ? 'grayscale opacity-50' : ''}`}
                           />
                         ) : (
-                          <span className="text-[10px] text-[#64748b]">?</span>
+                          <span className="text-xs text-[#64748b]">?</span>
                         )}
                       </div>
 
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1">
-                          {view.isFavorite && <span className="text-[10px] text-[#fbbf24]">★</span>}
+                        <div className="flex items-center gap-1.5">
+                          {view.isFavorite && <span className="text-xs text-[#fbbf24]">★</span>}
                           <span
                             className="truncate text-xs font-bold"
                             style={{ color: view.status === 'locked' ? '#94a3b8' : rowNameHex }}
@@ -750,12 +751,12 @@ export function CraftingModal({
                             {item?.name ?? view.recipe.outputItemId}
                           </span>
                           {view.recipe.outputCount > 1 && (
-                            <span className="font-mono text-[10px] font-bold text-[#9cb3d4]">
+                            <span className="font-mono text-xs font-bold text-[#9cb3d4]">
                               ×{view.recipe.outputCount}
                             </span>
                           )}
                         </div>
-                        <div className="truncate text-[9.5px] text-[#7c95ba]">
+                        <div className="truncate text-xs text-[#8aa3c7]">
                           {getStationRequirementLabel(view.recipe)}
                         </div>
                       </div>
@@ -764,7 +765,7 @@ export function CraftingModal({
                     <div className="flex shrink-0 items-center gap-1.5">
                       {isCraftable && view.maxCraftable > 0 && (
                         <>
-                          <span className="border border-[#34d399]/60 bg-[#0d2f26] px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-[#86efac]">
+                          <span className="rounded border border-[#34d399]/60 bg-[#0d2f26] px-1.5 py-0.5 font-mono text-xs font-extrabold text-[#86efac]">
                             ×{view.maxCraftable}
                           </span>
                           <button
@@ -776,9 +777,9 @@ export function CraftingModal({
                               setSelectedRecipeId(view.recipe.id);
                               handleCraftRecipe(view, 1);
                             }}
-                            className="cursor-pointer border border-[#4ade80] bg-[#14532d] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#dcfce7] transition-colors hover:bg-[#166534]"
+                            className="cursor-pointer rounded border border-[#4ade80] bg-[#14532d] px-2 py-0.5 text-xs font-extrabold text-[#dcfce7] transition-colors hover:bg-[#166534]"
                           >
-                            ⚒+1
+                            +1
                           </button>
                         </>
                       )}
@@ -795,12 +796,12 @@ export function CraftingModal({
           </div>
         </div>
 
-        {/* MIDDLE/RIGHT PANE: Sticky Header + Scrollable Description/Materials + Always-Visible Sticky Action Bar */}
+        {/* MIDDLE/RIGHT PANE: Prominent Output Card, Clean Stats, Expandable Quality Summary & Sticky Action Bar */}
         <section
           data-testid="crafting-detail-panel"
           className={`${
             showBagPanel && inventory ? 'hidden lg:flex' : 'flex'
-          } rpg-subpanel h-full min-h-0 flex-col overflow-hidden p-2.5 sm:p-3`}
+          } rpg-subpanel h-full min-h-0 flex-col overflow-hidden p-3 sm:p-4`}
         >
           {selectedView && outputItem && outputRarity ? (
             <>
@@ -824,26 +825,26 @@ export function CraftingModal({
                     ? outputRarity.textHex
                     : '#f1f5f9';
                 return (
-                  <div className="flex shrink-0 items-start gap-2.5 border-b border-[#223452] pb-2">
+                  <div className="flex shrink-0 items-start gap-3 border-b border-[#223452] pb-3">
                     <div
-                      className="flex h-12 w-12 shrink-0 items-center justify-center border-2 bg-[#070e1c] sm:h-14 sm:w-14"
+                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border-2 bg-[#070e1c] sm:h-16 sm:w-16"
                       style={{
                         borderColor: detailBorderHex,
-                        boxShadow: `inset 0 0 12px ${detailGlowRgba}`,
+                        boxShadow: `inset 0 0 14px ${detailGlowRgba}`,
                       }}
                     >
                       <PixelIcon
                         iconKey={outputItem.iconKey}
-                        size={36}
+                        size={40}
                         alt={outputItem.name}
                         className="pixel-icon"
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-1.5">
+                      <div className="flex items-start justify-between gap-2">
                         <h3
                           data-testid="detail-recipe-name"
-                          className="truncate text-xs font-extrabold leading-tight sm:text-sm"
+                          className="truncate text-sm font-extrabold leading-tight sm:text-base"
                           style={{ color: detailTitleHex }}
                         >
                           {outputItem.name}
@@ -851,7 +852,7 @@ export function CraftingModal({
                             ? ` ×${selectedView.recipe.outputCount}`
                             : ''}
                         </h3>
-                        <div className="flex shrink-0 items-center gap-1">
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() =>
@@ -861,7 +862,7 @@ export function CraftingModal({
                               })
                             }
                             title="Favorilere ekle / çıkar"
-                            className={`rpg-btn cursor-pointer px-1.5 py-0.5 text-xs ${
+                            className={`rpg-btn cursor-pointer px-2 py-1 text-xs ${
                               selectedView.isFavorite ? 'border-[#fbbf24] text-[#fbbf24]' : 'text-[#8ba5c9]'
                             }`}
                           >
@@ -876,7 +877,7 @@ export function CraftingModal({
                               })
                             }
                             title="HUD'da takip et"
-                            className={`rpg-btn cursor-pointer px-1.5 py-0.5 text-[10px] font-bold ${
+                            className={`rpg-btn cursor-pointer px-2 py-1 text-xs font-bold ${
                               selectedView.isTracked ? 'border-[#60a5fa] text-[#93c5fd]' : 'text-[#8ba5c9]'
                             }`}
                           >
@@ -885,60 +886,60 @@ export function CraftingModal({
                         </div>
                       </div>
 
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-[9.5px]">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
                         {isOutputDynamic ? (
                           <span
                             data-testid="crafting-dynamic-quality-badge"
-                            className="border border-[#d4a94e]/85 bg-[#2a210f] px-1.5 py-0.5 font-bold text-[#fde68a]"
+                            className="rounded border border-[#d4a94e]/85 bg-[#2a210f] px-2 py-0.5 font-bold text-[#fde68a]"
                           >
-                            ✦ Dinamik Kalite (Sıradan–Efsanevi)
+                            ✦ Dinamik Kalite
                           </span>
                         ) : (
                           <span
                             data-testid="crafting-static-rarity-badge"
-                            className="border border-[#384d70] bg-[#0b1426] px-1.5 py-0.5 font-bold text-[#cbd5e1]"
+                            className="rounded border border-[#384d70] bg-[#0b1426] px-2 py-0.5 font-bold text-[#cbd5e1]"
                           >
                             {getNonDynamicItemSubtitle(outputItem, outputElement?.name)}
                           </span>
                         )}
-                    {isOutputDynamic && outputElement && (
-                      <span
-                        className="border px-1.5 py-0.5 font-bold"
-                        style={{
-                          borderColor: `${outputElement.colorHex}80`,
-                          color: outputElement.colorHex,
-                        }}
-                      >
-                        {outputElement.name}
-                      </span>
-                    )}
-                    <span
-                      className="border border-[#2b3f63] bg-[#0a1325] px-1.5 py-0.5 font-bold"
-                      style={{ color: STATUS_BADGE[selectedView.status].text }}
-                    >
-                      {STATUS_BADGE[selectedView.status].label}
-                    </span>
+                        {isOutputDynamic && outputElement && (
+                          <span
+                            className="rounded border px-2 py-0.5 font-bold"
+                            style={{
+                              borderColor: `${outputElement.colorHex}80`,
+                              color: outputElement.colorHex,
+                            }}
+                          >
+                            {outputElement.name}
+                          </span>
+                        )}
+                        <span
+                          className="rounded border border-[#2b3f63] bg-[#0a1325] px-2 py-0.5 font-bold"
+                          style={{ color: STATUS_BADGE[selectedView.status].text }}
+                        >
+                          {STATUS_BADGE[selectedView.status].label}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
                 );
               })()}
 
-              {/* Middle Scrollable Details & Material Chips (flex-1 min-h-0 overflow-y-auto) */}
-              <div className="rpg-scroll min-h-0 flex-1 space-y-2 overflow-y-auto py-2 pr-0.5">
-                <p className="text-[11px] leading-snug text-[#bdd0e8] sm:text-xs">
+              {/* Middle Scrollable Details & Material Slots */}
+              <div className="rpg-scroll min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pr-1">
+                <p className="text-xs leading-relaxed text-[#cbd8ec] sm:text-sm">
                   {outputItem.description}
                 </p>
 
                 {outputConsumableEffects.length > 0 && (
                   <div
                     data-testid="crafting-consumable-effects"
-                    className="space-y-1 border border-[#2a4569] bg-[#091529] px-2 py-1.5"
+                    className="space-y-1.5 rounded-md border border-[#2a4569] bg-[#091529] px-3 py-2"
                   >
                     {outputConsumableEffects.map((line) => (
                       <div
                         key={`${line.icon}-${line.text}`}
-                        className="flex items-center gap-1.5 text-[10.5px] font-bold leading-snug"
+                        className="flex items-center gap-2 text-xs font-bold leading-snug"
                         style={{ color: line.colorHex }}
                       >
                         <span className="shrink-0">{line.icon}</span>
@@ -948,39 +949,39 @@ export function CraftingModal({
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                <div className="flex flex-wrap gap-1.5 font-mono text-xs">
                   {outputItem.baseDamage !== undefined && outputItem.baseDamage > 0 && (
-                    <span className="border border-[#b91c1c]/60 bg-[#2b1016] px-1.5 py-0.5 font-bold text-[#fca5a5]">
+                    <span className="rounded-md border border-[#b91c1c]/60 bg-[#2b1016] px-2 py-1 font-bold text-[#fca5a5]">
                       ⚔ Hasar: {outputItem.baseDamage}
                     </span>
                   )}
                   {getItemPickaxePower(outputItem) > 0 && (
-                    <span className="border border-[#2563eb]/60 bg-[#0d1e42] px-1.5 py-0.5 font-bold text-[#93c5fd]">
-                      ⛏ Kazma Gücü: %{getItemPickaxePower(outputItem)}
+                    <span className="rounded-md border border-[#2563eb]/60 bg-[#0d1e42] px-2 py-1 font-bold text-[#93c5fd]">
+                      ⛏ Kazma: %{getItemPickaxePower(outputItem)}
                     </span>
                   )}
                   {outputItem.axePower !== undefined && outputItem.axePower > 0 && (
-                    <span className="border border-[#15803d]/60 bg-[#0d291c] px-1.5 py-0.5 font-bold text-[#86efac]">
+                    <span className="rounded-md border border-[#15803d]/60 bg-[#0d291c] px-2 py-1 font-bold text-[#86efac]">
                       🪓 Balta: {outputItem.axePower}
                     </span>
                   )}
                   {outputItem.stats?.defense !== undefined && outputItem.stats.defense > 0 && (
-                    <span className="border border-[#2563eb]/60 bg-[#0d1e42] px-1.5 py-0.5 font-bold text-[#93c5fd]">
+                    <span className="rounded-md border border-[#2563eb]/60 bg-[#0d1e42] px-2 py-1 font-bold text-[#93c5fd]">
                       🛡 Savunma: +{outputItem.stats.defense}
                     </span>
                   )}
                   {outputItem.stats?.maxHealth !== undefined && outputItem.stats.maxHealth > 0 && (
-                    <span className="border border-[#15803d]/60 bg-[#0d291c] px-1.5 py-0.5 font-bold text-[#4ade80]">
+                    <span className="rounded-md border border-[#15803d]/60 bg-[#0d291c] px-2 py-1 font-bold text-[#4ade80]">
                       ❤ Can: +{outputItem.stats.maxHealth}
                     </span>
                   )}
                   {outputItem.stats?.maxMana !== undefined && outputItem.stats.maxMana > 0 && (
-                    <span className="border border-[#2563eb]/60 bg-[#0d1e42] px-1.5 py-0.5 font-bold text-[#60a5fa]">
+                    <span className="rounded-md border border-[#2563eb]/60 bg-[#0d1e42] px-2 py-1 font-bold text-[#60a5fa]">
                       ✦ Mana: +{outputItem.stats.maxMana}
                     </span>
                   )}
                   {outputItem.stats?.moveSpeed !== undefined && outputItem.stats.moveSpeed > 0 && (
-                    <span className="border border-[#0891b2]/60 bg-[#0a2736] px-1.5 py-0.5 font-bold text-[#67e8f9]">
+                    <span className="rounded-md border border-[#0891b2]/60 bg-[#0a2736] px-2 py-1 font-bold text-[#67e8f9]">
                       💨 Hız: +%{Math.round(outputItem.stats.moveSpeed)}
                     </span>
                   )}
@@ -989,10 +990,10 @@ export function CraftingModal({
                 {getAccessoryAbilityLines(outputItem).length > 0 && (
                   <div
                     data-testid="crafting-accessory-abilities"
-                    className="space-y-1 border border-[#38bdf8]/60 bg-[#082238]/85 px-2 py-1.5 text-[10px]"
+                    className="space-y-1.5 rounded-md border border-[#38bdf8]/60 bg-[#082238]/85 px-3 py-2 text-xs"
                   >
                     {getAccessoryAbilityLines(outputItem).map((line) => (
-                      <div key={line} className="flex items-start gap-1 leading-snug text-[#bae6fd]">
+                      <div key={line} className="flex items-start gap-1.5 leading-snug text-[#bae6fd]">
                         <span className="shrink-0 font-bold text-[#fde047]">✦</span>
                         <span>{line}</span>
                       </div>
@@ -1000,7 +1001,7 @@ export function CraftingModal({
                   </div>
                 )}
 
-                {/* v2.9.0 Dynamic Equipment Craft Quality Probability Preview */}
+                {/* v4.7.8 Clean Single-Line Quality Summary + Expandable / Hover Kalite Detayı */}
                 {isEquipmentQualityEligible(outputItem) && (() => {
                   const previewPurities: MaterialPurity[] = [];
                   if (inventory) {
@@ -1038,50 +1039,72 @@ export function CraftingModal({
                     }
                   }
                   const probs = getCraftQualityProbabilities(previewPurities, blacksmithLevel);
+                  const rareOrBetterPct =
+                    probs.rare + probs.epic + probs.legendary;
+                  const qualityTooltipSummary = ALL_QUALITY_TIERS.map(
+                    (tier) =>
+                      `${QUALITY_TIER_SPECS[tier].label}: ${formatQualityProbabilityPct(probs[tier])} (${QUALITY_TIER_SPECS[tier].sockets} Soket)`
+                  ).join(' · ');
+
                   return (
                     <div
                       data-testid="crafting-quality-preview"
-                      className="border border-[#f59e0b]/45 bg-[#12192b] px-2 py-1.5 text-[10px]"
+                      className="rounded-md border border-[#f59e0b]/45 bg-[#12192b] px-3 py-2 text-xs"
                     >
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#fde68a]">
-                          ✦ Beklenen Kalite Şansı
-                        </span>
-                        <span className="font-mono text-[9.5px] text-[#9cb3d4]">
-                          Demircilik Sv.{blacksmithLevel}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="font-bold text-[#fde68a]">
+                            ✦ Kalite (Demircilik Sv.{blacksmithLevel})
+                          </span>
+                          <span className="font-mono font-bold text-[#60a5fa]">
+                            Nadir+: {formatQualityProbabilityPct(rareOrBetterPct)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="crafting-quality-details-toggle"
+                          aria-expanded={showQualityDetails}
+                          title={qualityTooltipSummary}
+                          onClick={() => setShowQualityDetails((prev) => !prev)}
+                          className="cursor-pointer rounded border border-[#f59e0b]/60 bg-[#251b0c] px-2 py-0.5 text-xs font-bold text-[#fde68a] transition-colors hover:border-[#fbbf24] hover:text-white"
+                        >
+                          Kalite Detayı {showQualityDetails ? '▴' : '▾'}
+                        </button>
                       </div>
-                      <div className="grid grid-cols-5 gap-1">
-                        {ALL_QUALITY_TIERS.map((tier) => {
-                          const spec = QUALITY_TIER_SPECS[tier];
-                          const pct = probs[tier];
-                          return (
-                            <div
-                              key={tier}
-                              className="flex flex-col items-center border border-[#243656] bg-[#091223] px-1 py-0.5 text-center"
-                            >
-                              <span
-                                className="truncate text-[9px] font-bold"
-                                style={{ color: spec.colorHex }}
+
+                      {showQualityDetails && (
+                        <div
+                          data-testid="crafting-quality-details-popover"
+                          className="mt-2 space-y-1.5 border-t border-[#243656] pt-2"
+                        >
+                          {ALL_QUALITY_TIERS.map((tier) => {
+                            const spec = QUALITY_TIER_SPECS[tier];
+                            const pct = probs[tier];
+                            return (
+                              <div
+                                key={tier}
+                                className="flex items-center justify-between gap-2 text-xs"
                               >
-                                {spec.label}
-                              </span>
-                              <span className="font-mono text-[9.5px] font-extrabold text-white">
-                                {formatQualityProbabilityPct(pct)}
-                              </span>
-                              <span className="font-mono text-[8px] text-[#7c95ba]">
-                                {spec.sockets}S
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
+                                <span
+                                  className="font-bold"
+                                  style={{ color: spec.colorHex }}
+                                >
+                                  {spec.label} ({spec.sockets} Soket)
+                                </span>
+                                <span className="font-mono font-extrabold text-white">
+                                  {formatQualityProbabilityPct(pct)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
 
                 {/* Station Requirement */}
-                <div className="flex items-center justify-between border border-[#243656] bg-[#091223] px-2 py-1 text-[10.5px]">
+                <div className="flex items-center justify-between rounded-md border border-[#243656] bg-[#091223] px-3 py-2 text-xs">
                   <span className="text-[#8ba5c9]">Gerekli İstasyon</span>
                   <span
                     className={`font-bold ${
@@ -1094,9 +1117,9 @@ export function CraftingModal({
                   </span>
                 </div>
 
-                {/* Colored Material Chips */}
+                {/* Crisp Green/Red Material Slots */}
                 <div>
-                  <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#9cb3d4]">
+                  <div className="mb-1.5 flex items-center justify-between text-xs font-bold tracking-wide text-[#9cb3d4]">
                     <span>Gerekli Malzemeler (×{quantity})</span>
                     {selectedView.maxCraftable > 0 && (
                       <span className="font-mono text-[#4ade80]">
@@ -1104,7 +1127,7 @@ export function CraftingModal({
                       </span>
                     )}
                   </div>
-                  <div className="grid grid-cols-1 gap-1.5 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
                     {selectedView.ingredients.map((ing) => {
                       const ingDef = getItemById(ing.itemId);
                       const needed = ing.required * quantity;
@@ -1112,17 +1135,17 @@ export function CraftingModal({
                       return (
                         <div
                           key={ing.itemId}
-                          className={`flex items-center justify-between gap-2 border px-2 py-1 text-[10.5px] ${
+                          className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs ${
                             enough
                               ? 'border-[#22c55e]/60 bg-[#0c291f]'
                               : 'border-[#ef4444]/65 bg-[#2c1118]'
                           }`}
                         >
-                          <div className="flex min-w-0 items-center gap-1.5">
+                          <div className="flex min-w-0 items-center gap-2">
                             {ingDef && (
                               <PixelIcon
                                 iconKey={ingDef.iconKey}
-                                size={16}
+                                size={18}
                                 alt={ingDef.name}
                                 className="pixel-icon shrink-0"
                               />
@@ -1132,7 +1155,7 @@ export function CraftingModal({
                             </span>
                           </div>
                           <span
-                            className={`shrink-0 font-mono text-[10.5px] font-extrabold ${
+                            className={`shrink-0 font-mono text-xs font-extrabold ${
                               enough ? 'text-[#4ade80]' : 'text-[#fca5a5]'
                             }`}
                           >
@@ -1145,8 +1168,8 @@ export function CraftingModal({
                 </div>
 
                 {selectedView.status === 'locked' && (
-                  <div className="border border-[#475569] bg-[#11192b] px-2 py-1.5 text-[10.5px] text-[#cbd5e1]">
-                    <span className="font-bold text-[#fbbf24]">🔒 Tarif Kilitli:</span>{' '}
+                  <div className="rounded-md border border-[#475569] bg-[#11192b] px-3 py-2 text-xs text-[#cbd5e1]">
+                    <span className="font-bold text-[#fbbf24]">🔒 Kilitli:</span>{' '}
                     {UNLOCK_LABELS[selectedView.recipe.unlockType]}
                   </div>
                 )}
@@ -1155,11 +1178,11 @@ export function CraftingModal({
               {/* Sticky Bottom Action Bar (shrink-0 — ALWAYS visible without scrolling) */}
               <div
                 data-testid="crafting-sticky-footer"
-                className="shrink-0 space-y-1.5 border-t border-[#223452] pt-2"
+                className="shrink-0 space-y-2 border-t border-[#223452] pt-2.5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="text-[10px] font-bold text-[#9cb3d4]">Miktar:</span>
-                  <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#9cb3d4]">Miktar:</span>
+                  <div className="flex items-center gap-1.5">
                     {[1, 5, 10].map((q) => (
                       <button
                         key={q}
@@ -1167,7 +1190,7 @@ export function CraftingModal({
                         data-testid={`craft-qty-${q}`}
                         disabled={selectedView.maxCraftable < q}
                         onClick={() => setQuantity(q)}
-                        className={`cursor-pointer border px-2 py-0.5 font-mono text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
+                        className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
                           quantity === q
                             ? 'border-[#4ade80] bg-[#123d30] text-[#ecfdf5]'
                             : 'border-[#2c4063] bg-[#0b1426] text-[#cbd5e1] hover:border-[#60a5fa]'
@@ -1181,7 +1204,7 @@ export function CraftingModal({
                       data-testid="craft-qty-max"
                       disabled={selectedView.maxCraftable <= 0}
                       onClick={() => setQuantity(Math.max(1, selectedView.maxCraftable))}
-                      className={`cursor-pointer border px-2 py-0.5 font-mono text-[10.5px] font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
+                      className={`cursor-pointer rounded-md border px-2.5 py-1 font-mono text-xs font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
                         selectedView.maxCraftable > 0 && quantity === selectedView.maxCraftable
                           ? 'border-[#f2b749] bg-[#3b290c] text-[#fef08a]'
                           : 'border-[#2c4063] bg-[#0b1426] text-[#cbd5e1] hover:border-[#f2b749]'
@@ -1192,13 +1215,13 @@ export function CraftingModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-[1.35fr_auto_auto] gap-1.5">
+                <div className="grid grid-cols-[1.35fr_auto_auto] gap-2">
                   <button
                     type="button"
                     data-testid="craft-execute-btn"
                     disabled={!canCraftSelected}
                     onClick={() => handleCraft(quantity)}
-                    className="rpg-btn-emerald cursor-pointer px-2 py-1.5 text-[11px] font-extrabold uppercase tracking-wider disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-70"
+                    className="rpg-btn-emerald cursor-pointer px-3 py-2 text-xs font-extrabold uppercase tracking-wider disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-70"
                   >
                     ⚒ Üret ({quantity * selectedView.recipe.outputCount})
                   </button>
@@ -1207,7 +1230,7 @@ export function CraftingModal({
                     data-testid="craft-x5-btn"
                     disabled={!canCraft5}
                     onClick={() => handleCraft(5)}
-                    className="rpg-btn-gold cursor-pointer px-2.5 py-1.5 text-[11px] font-extrabold disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-70"
+                    className="rpg-btn-gold cursor-pointer px-3 py-2 text-xs font-extrabold disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-70"
                   >
                     ×5 Üret
                   </button>
@@ -1216,7 +1239,7 @@ export function CraftingModal({
                     data-testid="craft-max-btn"
                     disabled={!canCraftMax}
                     onClick={() => handleCraft(selectedView.maxCraftable)}
-                    className="rpg-btn cursor-pointer border-[#38bdf8]/75 bg-[#0c2640] px-2.5 py-1.5 text-[11px] font-extrabold text-[#bae6fd] hover:border-[#7dd3fc] hover:bg-[#123659] disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-70"
+                    className="rpg-btn cursor-pointer border-[#38bdf8]/75 bg-[#0c2640] px-3 py-2 text-xs font-extrabold text-[#bae6fd] hover:border-[#7dd3fc] hover:bg-[#123659] disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-70"
                   >
                     Maks Üret
                   </button>
@@ -1224,43 +1247,38 @@ export function CraftingModal({
               </div>
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center py-12 text-xs text-[#7c95ba]">
+            <div className="flex flex-1 items-center justify-center py-12 text-sm text-[#7c95ba]">
               İncelemek için soldan bir tarif seç.
             </div>
           )}
         </section>
 
-        {/* OPTIONAL 3RD PANE (v3.7.0): Bag & Purity Material Summary Panel */}
+        {/* OPTIONAL 3RD PANE: Bag & Purity Material Summary Panel */}
         {showBagPanel && inventory && (
           <aside
             data-testid="crafting-bag-panel"
-            className="rpg-subpanel col-span-full flex h-full min-h-0 flex-col gap-2 overflow-hidden p-2.5 lg:col-span-1"
+            className="rpg-subpanel col-span-full flex h-full min-h-0 flex-col gap-2.5 overflow-hidden p-3 lg:col-span-1"
           >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#223452] pb-1.5">
-              <div className="min-w-0">
-                <h3 className="truncate text-xs font-extrabold text-[#fde68a]">
-                  📦 Çantam &amp; Malzemeler
-                </h3>
-                <p className="truncate text-[9.5px] text-[#8ba5c9]">
-                  Tarif filtrelemek için malzemeye tıkla
-                </p>
-              </div>
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#223452] pb-2">
+              <h3 className="truncate text-xs font-extrabold text-[#fde68a]">
+                📦 Çanta Malzemeleri
+              </h3>
               <button
                 type="button"
                 data-testid="crafting-bag-back-mobile"
                 onClick={() => setShowBagPanel(false)}
-                className="rpg-btn shrink-0 cursor-pointer px-2 py-0.5 text-[10px] font-bold lg:hidden"
+                className="rpg-btn shrink-0 cursor-pointer px-2.5 py-1 text-xs font-bold lg:hidden"
               >
-                ← Tariflere Dön
+                ← Tarifler
               </button>
             </div>
 
             {bagSummary.hasPouches && (
               <div
                 data-testid="crafting-pouches-included-badge"
-                className="flex shrink-0 items-center justify-between gap-1.5 border border-[#1d4d73] bg-[#081a2c] px-2 py-1 font-mono text-[9.5px] font-bold text-[#7dd3fc]"
+                className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-[#1d4d73] bg-[#081a2c] px-2.5 py-1.5 font-mono text-xs font-bold text-[#7dd3fc]"
               >
-                <span>⛏🌿 Maden &amp; Bitki Çantaları: Dahil</span>
+                <span>⛏🌿 Çantalar Dahil</span>
                 {bagSummary.pouchItemCount > 0 && (
                   <span className="text-[#86efac]">+{bagSummary.pouchItemCount}</span>
                 )}
@@ -1270,9 +1288,8 @@ export function CraftingModal({
             {(bagSummary.pureCount > 0 || bagSummary.flawlessCount > 0) && (
               <div
                 data-testid="crafting-bag-purity-summary"
-                className="flex shrink-0 flex-wrap items-center gap-1.5 border border-[#243656] bg-[#091223] px-2 py-1 font-mono text-[9.5px]"
+                className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-[#243656] bg-[#091223] px-2.5 py-1.5 font-mono text-xs"
               >
-                <span className="font-bold text-[#9cb3d4]">Saflık:</span>
                 {bagSummary.pureCount > 0 && (
                   <span className="font-bold text-[#38bdf8]">
                     ✦ {bagSummary.pureCount} Saf
@@ -1288,11 +1305,11 @@ export function CraftingModal({
 
             <div className="rpg-scroll min-h-0 flex-1 overflow-y-auto pr-0.5">
               {bagSummary.entries.length === 0 ? (
-                <div className="py-8 text-center text-[11px] text-[#7c95ba]">
+                <div className="py-8 text-center text-xs text-[#7c95ba]">
                   Çantanda henüz eşya yok.
                 </div>
               ) : (
-                <div className="grid grid-cols-5 justify-items-center gap-1 sm:grid-cols-8 lg:grid-cols-5">
+                <div className="grid grid-cols-5 justify-items-center gap-1.5 sm:grid-cols-8 lg:grid-cols-5">
                   {bagSummary.entries.map((entry) => {
                     const isActiveFilter = materialFilterItemId === entry.slot.itemId;
                     return (

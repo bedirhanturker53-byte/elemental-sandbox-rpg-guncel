@@ -13,6 +13,11 @@ import {
   stepDroppedItem,
   type DroppedItemState,
 } from './droppedItemLogic';
+import { itemIconOverrideLoader } from '../art/ItemIconOverrideLoader';
+import {
+  computeAspectFitWorldScale,
+  DROPPED_ITEM_OVERRIDE_MAX_WORLD_PX,
+} from '../art/ItemIconOverrideManifest';
 
 const DROPPED_ITEM_SPRITE_SCALE = 0.68;
 const BOB_AMPLITUDE_PX = 1.6;
@@ -95,8 +100,7 @@ export class DroppedItemPool {
     );
 
     const sprite = this.sprites[slotIndex];
-    const texKey = assetRegistry.ensureIconTexture(this.scene, itemDef.iconKey);
-    sprite.setTexture(texKey);
+    this.applySpriteTextureAndScale(sprite, itemDef.iconKey);
     if (normalizedPurity === 'flawless') {
       sprite.setTint(0xfff0a8);
     } else if (normalizedPurity === 'pure') {
@@ -202,6 +206,23 @@ export class DroppedItemPool {
     return this.capacity;
   }
 
+  public refreshActiveTextures(): void {
+    if (this.destroyed) {
+      return;
+    }
+    for (let i = 0; i < this.capacity; i += 1) {
+      const state = this.states[i];
+      if (!state.active) {
+        continue;
+      }
+      const itemDef = getItemById(state.itemId);
+      const sprite = this.sprites[i];
+      if (itemDef && sprite) {
+        this.applySpriteTextureAndScale(sprite, itemDef.iconKey);
+      }
+    }
+  }
+
   public reset(): void {
     for (let i = 0; i < this.capacity; i += 1) {
       this.states[i].active = false;
@@ -212,6 +233,24 @@ export class DroppedItemPool {
       }
     }
     this.activeCount = 0;
+  }
+
+  private applySpriteTextureAndScale(sprite: Phaser.GameObjects.Sprite, iconKey: string): void {
+    const overrideTex = itemIconOverrideLoader.resolvePhaserOverrideTexture(this.scene, iconKey);
+    if (overrideTex) {
+      sprite.setTexture(overrideTex.textureKey);
+      sprite.setScale(
+        computeAspectFitWorldScale(
+          overrideTex.width,
+          overrideTex.height,
+          DROPPED_ITEM_OVERRIDE_MAX_WORLD_PX
+        )
+      );
+      return;
+    }
+    const texKey = assetRegistry.ensureIconTexture(this.scene, iconKey);
+    sprite.setTexture(texKey);
+    sprite.setScale(DROPPED_ITEM_SPRITE_SCALE);
   }
 
   public destroy(): void {

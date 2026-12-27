@@ -58,6 +58,21 @@ import {
   type DummyStatusApplication,
   type ElementReactionTriggerEvent,
 } from './TrainingDummy';
+import { pixelSpriteLoader } from '../art/PixelSpriteLoader';
+import {
+  PIXEL_SPRITE_FAMILIES,
+  resolveEnemyPixelSpriteConfig,
+  resolveSpriteFlipX,
+  type PixelSpriteAction,
+  type PixelSpriteFamilyId,
+} from '../art/PixelSpriteManifest';
+import { enemySpriteOverrideLoader } from '../art/EnemySpriteOverrideLoader';
+import {
+  computeEnemyOverrideMotion,
+  computeEnemyOverrideTargetHeight,
+  computeEnemyOverrideUniformScale,
+  resolveEnemyOverrideFlipX,
+} from '../art/EnemySpriteOverrideManifest';
 
 const ENEMY_GRAVITY_PX_PER_SEC2 = 660;
 const ENEMY_MAX_FALL_SPEED = 360;
@@ -127,6 +142,14 @@ interface EnemySlot {
   animElapsedMs: number;
   lastAnimFrame: CreatureAnimFrame4;
   frames4: readonly [string, string, string, string];
+  pixelFamily: PixelSpriteFamilyId | null;
+  pixelTintHex: number | null;
+  pixelVisualHeight: number;
+  pixelAttackAnimMs: number;
+  pixelCurrentAnimKey: string;
+  /** v5.1.5: Part 5 single-sprite PNG override texture key when loaded & active. */
+  pngOverrideKey: string | null;
+  pngOverrideIsFlying: boolean;
   /** v4.5.0: True for miniature enemies spawned by a `splitter_burst` enemy (prevents infinite splitting). */
   isSplitling: boolean;
   /** v4.5.0: Remaining explosion telegraph fuse for `splitter_burst` (`explode` mode). */
@@ -256,6 +279,13 @@ export class EnemyPool {
         animElapsedMs: i * 110,
         lastAnimFrame: 0,
         frames4: [defaultSpriteKey, defaultSpriteKey, defaultSpriteKey, defaultSpriteKey],
+        pixelFamily: null,
+        pixelTintHex: null,
+        pixelVisualHeight: 14,
+        pixelAttackAnimMs: 0,
+        pixelCurrentAnimKey: '',
+        pngOverrideKey: null,
+        pngOverrideIsFlying: false,
         isSplitling: false,
         explodeFuseSec: 0,
         explodeFuseTotalSec: 0,
@@ -518,24 +548,115 @@ export class EnemyPool {
     const isMiniBoss = enemy.rank === 'mini_boss';
     const isDungeonMiniBoss = enemy.id.startsWith('miniboss_');
     const isLightningMiniBoss = isMiniBoss && !isDungeonMiniBoss && enemy.elements.includes('lightning');
+    const rankScale = isSplitling
+      ? 0.72
+      : isDungeonMiniBoss
+        ? 1.42
+        : isGuardian
+          ? 1.22
+          : isMiniBoss
+            ? 1.18
+            : effectiveElite
+              ? 1.12
+              : 1;
     const texKey = assetRegistry.ensureTexture(this.scene, enemy.spriteKey as AssetKey);
     freeSlot.frames4 = assetRegistry.ensureEnemyFrames4(this.scene, texKey);
-    freeSlot.sprite.setTexture(freeSlot.frames4[0]);
-    freeSlot.sprite.setScale(
-      isSplitling
-        ? 0.72
-        : isDungeonMiniBoss
-          ? 1.5
-          : isGuardian
-            ? 1.24
-            : isMiniBoss
-              ? 1.2
-              : effectiveElite
-                ? 1.15
-                : 1
+    freeSlot.pixelAttackAnimMs = 0;
+    freeSlot.pixelCurrentAnimKey = '';
+
+    const pxCfg = resolveEnemyPixelSpriteConfig(
+      enemy.id,
+      enemy.behavior,
+      enemy.elements,
+      enemy.heightPx
     );
-    freeSlot.sprite.setPosition(Math.round(worldX), Math.round(worldY));
-    freeSlot.sprite.clearTint();
+    const pngOverrideTex = enemySpriteOverrideLoader.resolvePhaserOverrideTexture(
+      this.scene,
+      enemy.spriteKey
+    );
+    const pxTexKey =
+      !pngOverrideTex && pixelSpriteLoader.isFamilyReady(this.scene, pxCfg.family)
+        ? pixelSpriteLoader.getActionTextureKey(this.scene, pxCfg.family, 'idle')
+        : null;
+
+    if (pngOverrideTex) {
+      const targetHeight = computeEnemyOverrideTargetHeight(pngOverrideTex.entry, {
+        isElite: effectiveElite,
+        isGuardian,
+        isSplitling,
+      });
+      const uniformScale = computeEnemyOverrideUniformScale(
+        pngOverrideTex.height,
+        targetHeight
+      );
+      freeSlot.pngOverrideKey = pngOverrideTex.textureKey;
+      freeSlot.pngOverrideIsFlying = pngOverrideTex.entry.isFlying;
+      freeSlot.pixelFamily = null;
+      freeSlot.pixelTintHex = null;
+      freeSlot.pixelVisualHeight = targetHeight;
+      freeSlot.sprite.anims?.stop();
+      freeSlot.sprite.setTexture(pngOverrideTex.textureKey);
+      freeSlot.sprite.setOrigin(pngOverrideTex.entry.originX, pngOverrideTex.entry.originY);
+      freeSlot.sprite.setScale(uniformScale);
+      freeSlot.sprite.setRotation(0);
+      freeSlot.sprite.setFlipX(resolveEnemyOverrideFlipX(freeSlot.facing));
+      freeSlot.sprite.setPosition(
+        Math.round(worldX),
+        Math.round(pngOverrideTex.entry.isFlying ? worldY - freeSlot.height * 0.5 : worldY)
+      );
+      this.applySlotTint(freeSlot);
+    } else if (pxTexKey) {
+      const placement = pixelSpriteLoader.getPlacement(
+        this.scene,
+        pxCfg.family,
+        pxCfg.targetVisualHeight * rankScale
+      );
+      freeSlot.pngOverrideKey = null;
+      freeSlot.pngOverrideIsFlying = false;
+      freeSlot.pixelFamily = pxCfg.family;
+      freeSlot.pixelTintHex = pxCfg.tintHex ?? null;
+      freeSlot.pixelVisualHeight = Math.round(placement.targetVisualHeight);
+      freeSlot.sprite.setTexture(pxTexKey);
+      freeSlot.sprite.setOrigin(placement.originX, placement.originY);
+      freeSlot.sprite.setScale(placement.scale);
+      freeSlot.sprite.setRotation(0);
+      const isFlyFamily = PIXEL_SPRITE_FAMILIES[pxCfg.family].isFlying;
+      freeSlot.sprite.setPosition(
+        Math.round(worldX),
+        Math.round(isFlyFamily ? worldY - freeSlot.height * 0.5 : worldY)
+      );
+      const idleAnim = pixelSpriteLoader.getActionAnimKey(this.scene, pxCfg.family, 'idle');
+      if (idleAnim) {
+        freeSlot.sprite.play(idleAnim);
+        freeSlot.pixelCurrentAnimKey = idleAnim;
+      }
+      this.applySlotTint(freeSlot);
+    } else {
+      freeSlot.pngOverrideKey = null;
+      freeSlot.pngOverrideIsFlying = false;
+      freeSlot.pixelFamily = null;
+      freeSlot.pixelTintHex = null;
+      freeSlot.sprite.anims?.stop();
+      freeSlot.sprite.setOrigin(0.5, 1);
+      freeSlot.sprite.setRotation(0);
+      freeSlot.sprite.setTexture(freeSlot.frames4[0]);
+      freeSlot.sprite.setScale(
+        isSplitling
+          ? 0.72
+          : isDungeonMiniBoss
+            ? 1.5
+            : isGuardian
+              ? 1.24
+              : isMiniBoss
+                ? 1.2
+                : effectiveElite
+                  ? 1.15
+                  : 1
+      );
+      freeSlot.pixelVisualHeight = Math.max(freeSlot.height, Math.round(freeSlot.sprite.displayHeight));
+      freeSlot.sprite.setPosition(Math.round(worldX), Math.round(worldY));
+      freeSlot.sprite.clearTint();
+    }
     freeSlot.sprite.setVisible(true);
     freeSlot.sprite.setActive(true);
 
@@ -561,7 +682,7 @@ export class EnemyPool {
               ? '#38bdf8'
               : '#fde047'
     );
-    const visualTop = Math.max(freeSlot.height, Math.round(freeSlot.sprite.displayHeight));
+    const visualTop = Math.max(freeSlot.height, freeSlot.pixelVisualHeight);
     freeSlot.eliteText.setPosition(Math.round(worldX), Math.round(worldY - visualTop - 9));
     freeSlot.eliteText.setVisible(effectiveElite || isMiniBoss);
 
@@ -1151,6 +1272,7 @@ export class EnemyPool {
       }
 
       slot.knockbackMs = Math.max(0, slot.knockbackMs - dtMs);
+      const prevAttackCooldownMs = slot.attackCooldownMs;
 
       const isFlying = slot.enemy.behavior === 'flying';
       const obstacleAhead = isFlying
@@ -1691,26 +1813,85 @@ export class EnemyPool {
         }
       }
 
-      // 5. Visual sync (sprite, 4-frame sculpted pixel anim, tint, Elite tag, status tag, HP bar)
-      if (!slot.statusEffects.isImmobilized()) {
-        slot.animElapsedMs += dtMs;
-        const isMoving = Math.abs(slot.vx) > 4 || Math.abs(slot.vy) > 8;
-        const nextFrame = resolveCreatureAnimFrame4({
-          elapsedMs: slot.animElapsedMs,
-          isMoving,
-          isAirborne: !slot.grounded,
-          behavior: slot.enemy.behavior,
-        });
-        if (nextFrame !== slot.lastAnimFrame) {
-          slot.lastAnimFrame = nextFrame;
-          slot.sprite.setTexture(slot.frames4[nextFrame]);
-        }
+      // 5. Visual sync (real 16-bit pixel sprite sheet OR 4-frame procedural fallback)
+      if (slot.attackCooldownMs > prevAttackCooldownMs + 50) {
+        slot.pixelAttackAnimMs = 420;
+      }
+      if (slot.pixelAttackAnimMs > 0) {
+        slot.pixelAttackAnimMs = Math.max(0, slot.pixelAttackAnimMs - dtMs);
       }
 
       const drawX = Math.round(slot.x);
       const drawY = Math.round(slot.y);
-      slot.sprite.setPosition(drawX, drawY);
-      slot.sprite.setFlipX(slot.facing > 0);
+
+      if (slot.pngOverrideKey !== null) {
+        if (!slot.statusEffects.isImmobilized()) {
+          slot.animElapsedMs += dtMs;
+        }
+        const motion = computeEnemyOverrideMotion({
+          isFlying: slot.pngOverrideIsFlying,
+          isImmobilized: slot.statusEffects.isImmobilized(),
+          isMovingHorizontally: Math.abs(slot.vx) > 4,
+          animElapsedMs: slot.animElapsedMs,
+          flyPhase: slot.flyPhase,
+          attackAnimMs: slot.pixelAttackAnimMs,
+          flashMs: slot.flashMs,
+          facing: slot.facing,
+        });
+        const baseY = slot.pngOverrideIsFlying ? drawY - slot.height * 0.5 : drawY;
+        slot.sprite.setPosition(
+          Math.round(drawX + motion.offsetX),
+          Math.round(baseY + motion.offsetY)
+        );
+        slot.sprite.setRotation(motion.rotationRad);
+        slot.sprite.setFlipX(resolveEnemyOverrideFlipX(slot.facing));
+      } else if (slot.pixelFamily !== null) {
+        const famSpec = PIXEL_SPRITE_FAMILIES[slot.pixelFamily];
+        slot.sprite.setPosition(
+          drawX,
+          famSpec.isFlying ? Math.round(drawY - slot.height * 0.5) : drawY
+        );
+        slot.sprite.setRotation(0);
+        slot.sprite.setFlipX(resolveSpriteFlipX(slot.pixelFamily, slot.facing));
+
+        if (!slot.statusEffects.isImmobilized()) {
+          let action: PixelSpriteAction = 'idle';
+          if (slot.flashMs > 0) {
+            action = 'hit';
+          } else if (slot.pixelAttackAnimMs > 0) {
+            action = 'attack1';
+          } else if (Math.abs(slot.vx) > 4) {
+            action = 'move';
+          }
+          const animKey = pixelSpriteLoader.getActionAnimKey(
+            this.scene,
+            slot.pixelFamily,
+            action
+          );
+          if (animKey && animKey !== slot.pixelCurrentAnimKey) {
+            slot.sprite.play(animKey, false);
+            slot.pixelCurrentAnimKey = animKey;
+          }
+        }
+      } else {
+        if (!slot.statusEffects.isImmobilized()) {
+          slot.animElapsedMs += dtMs;
+          const isMoving = Math.abs(slot.vx) > 4 || Math.abs(slot.vy) > 8;
+          const nextFrame = resolveCreatureAnimFrame4({
+            elapsedMs: slot.animElapsedMs,
+            isMoving,
+            isAirborne: !slot.grounded,
+            behavior: slot.enemy.behavior,
+          });
+          if (nextFrame !== slot.lastAnimFrame) {
+            slot.lastAnimFrame = nextFrame;
+            slot.sprite.setTexture(slot.frames4[nextFrame]);
+          }
+        }
+        slot.sprite.setPosition(drawX, drawY);
+        slot.sprite.setRotation(0);
+        slot.sprite.setFlipX(slot.facing > 0);
+      }
 
       if (slot.flashMs > 0) {
         slot.flashMs = Math.max(0, slot.flashMs - dtMs);
@@ -1724,7 +1905,10 @@ export class EnemyPool {
       const isMiniBoss = slot.enemy.rank === 'mini_boss';
       const isDungeonMiniBoss = slot.enemy.id.startsWith('miniboss_');
       const isLightningMiniBoss = isMiniBoss && !isDungeonMiniBoss && slot.enemy.elements.includes('lightning');
-      const visualTop = Math.max(slot.height, Math.round(slot.sprite.displayHeight));
+      const visualTop =
+        slot.pngOverrideKey !== null || slot.pixelFamily !== null
+          ? Math.max(slot.height, slot.pixelVisualHeight)
+          : Math.max(slot.height, Math.round(slot.sprite.displayHeight));
       const showHpBar = slot.hp < slot.maxHp || slot.isElite || isMiniBoss;
       if (showHpBar) {
         const barWidth = isDungeonMiniBoss ? 36 : isMiniBoss ? 26 : slot.isElite ? 22 : 16;
@@ -1873,6 +2057,55 @@ export class EnemyPool {
     onEnemyKilled(ev);
   }
 
+  /**
+   * Upgrades already-spawned enemies in-place if Part 5 PNG overrides finish preloading
+   * asynchronously after the initial spawn tick.
+   */
+  public refreshActiveTextures(): void {
+    if (this.destroyed) {
+      return;
+    }
+    for (let i = 0; i < this.slots.length; i += 1) {
+      const slot = this.slots[i];
+      if (!slot.active || !slot.enemy || slot.pngOverrideKey !== null) {
+        continue;
+      }
+      const pngOverrideTex = enemySpriteOverrideLoader.resolvePhaserOverrideTexture(
+        this.scene,
+        slot.enemy.spriteKey
+      );
+      if (!pngOverrideTex) {
+        continue;
+      }
+      const targetHeight = computeEnemyOverrideTargetHeight(pngOverrideTex.entry, {
+        isElite: slot.isElite,
+        isGuardian: slot.guardianDungeonId !== null,
+        isSplitling: slot.isSplitling,
+      });
+      const uniformScale = computeEnemyOverrideUniformScale(
+        pngOverrideTex.height,
+        targetHeight
+      );
+      slot.pngOverrideKey = pngOverrideTex.textureKey;
+      slot.pngOverrideIsFlying = pngOverrideTex.entry.isFlying;
+      slot.pixelFamily = null;
+      slot.pixelTintHex = null;
+      slot.pixelCurrentAnimKey = '';
+      slot.pixelVisualHeight = targetHeight;
+      slot.sprite.anims?.stop();
+      slot.sprite.setTexture(pngOverrideTex.textureKey);
+      slot.sprite.setOrigin(pngOverrideTex.entry.originX, pngOverrideTex.entry.originY);
+      slot.sprite.setScale(uniformScale);
+      slot.sprite.setRotation(0);
+      slot.sprite.setFlipX(resolveEnemyOverrideFlipX(slot.facing));
+      slot.sprite.setPosition(
+        Math.round(slot.x),
+        Math.round(pngOverrideTex.entry.isFlying ? slot.y - slot.height * 0.5 : slot.y)
+      );
+      this.applySlotTint(slot);
+    }
+  }
+
   private deactivateSlot(slot: EnemySlot): void {
     slot.active = false;
     slot.enemy = null;
@@ -1886,6 +2119,14 @@ export class EnemyPool {
     slot.statusEffects.clear();
     slot.lastStatusDisplay = '';
     slot.lastReactionMs = 0;
+    slot.pixelFamily = null;
+    slot.pixelTintHex = null;
+    slot.pixelAttackAnimMs = 0;
+    slot.pixelCurrentAnimKey = '';
+    slot.pngOverrideKey = null;
+    slot.pngOverrideIsFlying = false;
+    slot.sprite.anims?.stop();
+    slot.sprite.setRotation(0);
     slot.sprite.setVisible(false);
     slot.sprite.setActive(false);
     slot.eliteText.setVisible(false);
@@ -1907,6 +2148,8 @@ export class EnemyPool {
       slot.sprite.setTint(0x86efac);
     } else if (slot.statusEffects.has('wet') || slot.statusEffects.has('slow')) {
       slot.sprite.setTint(0x93c5fd);
+    } else if (slot.pixelTintHex !== null) {
+      slot.sprite.setTint(slot.pixelTintHex);
     } else if (slot.isElite) {
       slot.sprite.setTint(0xfef3c7);
     } else {

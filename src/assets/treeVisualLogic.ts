@@ -34,11 +34,11 @@ export interface LeafBiomePalette {
 export const LEAF_BIOME_PALETTES: Readonly<Record<LeafBiomeVariant, LeafBiomePalette>> =
   Object.freeze({
     forest: Object.freeze({
-      O: '#13311b',
-      D: '#1d4d2a',
-      M: '#2e7d32',
-      L: '#52b74a',
-      H: '#a3e635',
+      O: '#14331d',
+      D: '#225431',
+      M: '#34833b',
+      L: '#5ec252',
+      H: '#b6eb4c',
     }),
     ash: Object.freeze({
       O: '#1c1917',
@@ -164,6 +164,96 @@ export function isTreeTrunkBlockId(blockId: number): boolean {
     blockId === BLOCK_ID.PINE_TREE_TRUNK ||
     blockId === BLOCK_ID.PALM_TREE_TRUNK
   );
+}
+
+/**
+ * v5.1.2: Returns the tree biome variant if `(tx, ty)` is the bottom-most base trunk tile
+ * of a standing tree (i.e. a trunk tile whose immediate tile below is NOT a trunk of the same variant).
+ */
+export function getTreeBaseVariantAt(
+  fgBlocks: Uint16Array | Uint8Array,
+  worldWidth: number,
+  worldHeight: number,
+  tx: number,
+  ty: number
+): LeafBiomeVariant | null {
+  if (tx < 0 || tx >= worldWidth || ty < 0 || ty >= worldHeight) {
+    return null;
+  }
+  const idx = ty * worldWidth + tx;
+  const variant = getTrunkVariantForBlockId(fgBlocks[idx]);
+  if (variant === null) {
+    return null;
+  }
+  if (ty + 1 < worldHeight) {
+    const belowVariant = getTrunkVariantForBlockId(fgBlocks[idx + worldWidth]);
+    if (belowVariant === variant) {
+      return null;
+    }
+  }
+  return variant;
+}
+
+/**
+ * v5.1.2: Measures the vertical tile height of a standing tree from its base trunk `(baseTx, baseTy)`
+ * upward through consecutive same-variant trunk and canopy leaf tiles.
+ */
+export function measureTreeHeightTiles(
+  fgBlocks: Uint16Array | Uint8Array,
+  worldWidth: number,
+  worldHeight: number,
+  baseTx: number,
+  baseTy: number,
+  variant: LeafBiomeVariant
+): number {
+  const maxScan = 16;
+  let topTy = baseTy;
+  let seenTrunkTop = baseTy;
+
+  // Walk upward through consecutive trunk tiles first
+  for (let dy = 1; dy <= maxScan; dy += 1) {
+    const y = baseTy - dy;
+    if (y < 0) {
+      break;
+    }
+    const fg = fgBlocks[y * worldWidth + baseTx];
+    if (getTrunkVariantForBlockId(fg) === variant) {
+      seenTrunkTop = y;
+      topTy = y;
+    } else if (getLeafVariantForBlockId(fg) === variant) {
+      topTy = y;
+    } else {
+      break;
+    }
+  }
+
+  // Also check 1 tile left/right above trunk top for overhanging canopy peak
+  for (let dy = 1; dy <= 5; dy += 1) {
+    const y = seenTrunkTop - dy;
+    if (y < 0) {
+      break;
+    }
+    let hasLeafRow = false;
+    for (let dx = -1; dx <= 1; dx += 1) {
+      const x = baseTx + dx;
+      if (x < 0 || x >= worldWidth) {
+        continue;
+      }
+      if (getLeafVariantForBlockId(fgBlocks[y * worldWidth + x]) === variant) {
+        hasLeafRow = true;
+        break;
+      }
+    }
+    if (hasLeafRow) {
+      if (y < topTy) {
+        topTy = y;
+      }
+    } else if (y < topTy) {
+      break;
+    }
+  }
+
+  return Math.max(5, Math.min(13, baseTy - topTy + 1));
 }
 
 /**

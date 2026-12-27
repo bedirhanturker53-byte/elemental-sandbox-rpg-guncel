@@ -35,7 +35,8 @@ export function PixelIcon({
       width={size}
       height={size}
       draggable={false}
-      style={{ width: `${size}px`, height: `${size}px` }}
+      onError={(e) => assetRegistry.handleIconImgError(iconKey, e.currentTarget)}
+      style={{ width: `${size}px`, height: `${size}px`, imageRendering: 'pixelated' }}
       className={`pixel-icon shrink-0 object-contain ${className}`}
     />
   );

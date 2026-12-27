@@ -8,6 +8,13 @@ import {
   resolveAmbientSpawnPlan,
   shouldEmitLightSourceEmbers,
 } from './ambientAtmosphereLogic';
+import { itemIconOverrideLoader } from './art/ItemIconOverrideLoader';
+import { enemySpriteOverrideLoader } from './art/EnemySpriteOverrideLoader';
+import {
+  computeAspectFitWorldScale,
+  PEDESTAL_ITEM_OVERRIDE_MAX_WORLD_PX,
+} from './art/ItemIconOverrideManifest';
+import { tileOverrideLoader } from './art/TileOverrideLoader';
 import { eventBus, type UISnapshot } from '../core/EventBus';
 import {
   DEFAULT_START_MINUTE,
@@ -38,6 +45,11 @@ import {
   getBossById,
   getBossBySummonItemId,
 } from '../data/BossRegistry';
+import { ART_TEXTURE_KEYS } from './art/ArtPalette';
+import { ModernVfxLayer } from './art/ModernVfxLayer';
+import { getModernVfxSvgRecipes } from './art/ModernVfxRecipes';
+import { SvgTextureBaker } from './art/SvgTextureBaker';
+import { pixelSpriteLoader } from './art/PixelSpriteLoader';
 import { getCropById, getCropBySeedItemId } from '../data/CropRegistry';
 import { getBiomeByNumericId } from '../data/ElementRegistry';
 import { getEnemyById } from '../data/EnemyRegistry';
@@ -696,7 +708,7 @@ export class GameScene extends Phaser.Scene {
   private hasEmittedNpcHappyMilestone = false;
   private wiringOverlayGfx: Phaser.GameObjects.Graphics | null = null;
   private wireViewEnabled = false;
-  private smartCursorEnabled = false;
+  private smartCursorEnabled = settingsManager.isSmartCursorEnabled();
   private wireNoticeCooldownMs = 0;
   private trainingDummy: TrainingDummy | null = null;
   private playerCombat: PlayerCombat | null = null;
@@ -811,6 +823,8 @@ export class GameScene extends Phaser.Scene {
   private spawnPixelY = 0;
   private horizonY = 0;
   private parallaxBg: BiomeParallaxBackground | null = null;
+  private svgTextureBaker: SvgTextureBaker | null = null;
+  private modernVfxLayer: ModernVfxLayer | null = null;
   private weatherSystem: WeatherSystem | null = null;
   private weatherParticleAccumMs = 0;
   private weatherStormFlashAlpha = 0;
@@ -861,6 +875,12 @@ export class GameScene extends Phaser.Scene {
 
   public constructor() {
     super({ key: GAME_SCENE_KEY });
+  }
+
+  public preload(): void {
+    tileOverrideLoader.preloadOverrides(this);
+    itemIconOverrideLoader.preloadOverrides(this);
+    enemySpriteOverrideLoader.preloadOverrides(this);
   }
 
   public create(): void {
@@ -915,6 +935,13 @@ export class GameScene extends Phaser.Scene {
     this.activeWorldResult = initialResult;
     this.computeSpawnAndHorizon(initialResult);
 
+    pixelSpriteLoader.finalizeAfterPreload(this);
+    tileOverrideLoader.applyLoadedOverrides(this);
+    itemIconOverrideLoader.applyLoadedOverrides(this);
+    enemySpriteOverrideLoader.applyLoadedOverrides(this);
+    this.svgTextureBaker = new SvgTextureBaker(this);
+    this.svgTextureBaker.registerRecipes(getModernVfxSvgRecipes());
+
     this.buildBackdrop();
     this.applySkyAmbience(gameManager.getGameTime().ambientSkyFactor);
     this.chunkPool = new ChunkPool(this, this.cameras.main.width, this.cameras.main.height);
@@ -934,6 +961,34 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main,
       gameManager.getGameTime().ambientSkyFactor
     );
+    tileOverrideLoader.whenPreloadSettled(() => {
+      if (!this.isSceneAlive) {
+        return;
+      }
+      const report = tileOverrideLoader.applyLoadedOverrides(this);
+      if (report.patchedAtlasFrames > 0 || report.appliedTreeKeys.length > 0) {
+        this.chunkPool?.invalidateAllAssignedChunks(this.cameras.main);
+      }
+    });
+    itemIconOverrideLoader.whenPreloadSettled(() => {
+      if (!this.isSceneAlive) {
+        return;
+      }
+      const itemReport = itemIconOverrideLoader.applyLoadedOverrides(this);
+      if (itemReport.newlyAppliedCount > 0) {
+        this.droppedItemPool?.refreshActiveTextures();
+        this.rebuildPedestalVisuals();
+      }
+    });
+    enemySpriteOverrideLoader.whenPreloadSettled(() => {
+      if (!this.isSceneAlive) {
+        return;
+      }
+      const enemyReport = enemySpriteOverrideLoader.applyLoadedOverrides(this);
+      if (enemyReport.newlyAppliedCount > 0) {
+        this.enemyPool?.refreshActiveTextures();
+      }
+    });
     this.inventorySystem = new InventorySystem(true, (payload) => {
       eventBus.emit('ITEM_COLLECTED', payload);
     });
@@ -1170,6 +1225,7 @@ export class GameScene extends Phaser.Scene {
     this.meteorVisualGfx = this.add.graphics().setDepth(46);
     this.npcRoutineAccumulatorMs = 0;
     this.hasOwnedOrPlacedAnvil = false;
+    // Boss PNG sprite sheets are loaded lazily on demand when a boss spawns (never blocking startup/MainMenu).
     this.bossEntity = new BossEntity(this, {
       onPhaseChanged: (currentHp, maxHp) => {
         const transitioned = this.bossSystem?.notifyBossHpChanged(currentHp, maxHp);
@@ -1213,8 +1269,24 @@ export class GameScene extends Phaser.Scene {
       },
       onBossHitPlayer: (ev) => this.handleBossHitPlayer(ev),
       onSpawnProjectile: (input) => {
+        if (
+          !input.customTextureKey &&
+          input.kind === 'storm_bolt' &&
+          this.svgTextureBaker &&
+          this.bossEntity?.getBossData()?.id === 'air_guardian'
+        ) {
+          this.svgTextureBaker.ensureTexture(ART_TEXTURE_KEYS.VFX_LIGHTNING_SPEAR);
+          this.projectilePool?.spawn({
+            ...input,
+            customTextureKey: ART_TEXTURE_KEYS.VFX_LIGHTNING_SPEAR,
+            customFrameIndex: 0,
+            customScale: this.svgTextureBaker.getDisplayScale(ART_TEXTURE_KEYS.VFX_LIGHTNING_SPEAR),
+          });
+          return;
+        }
         this.projectilePool?.spawn(input);
       },
+      onClearBossProjectiles: () => this.projectilePool?.clearEnemyProjectiles() ?? 0,
       onSummonMinions: (tilePositions, maxCount) => {
         this.handleBossSummonMinions(tilePositions, maxCount);
       },
@@ -1222,6 +1294,9 @@ export class GameScene extends Phaser.Scene {
         this.enemyPool !== null && this.enemyPool.getActiveCount() < ENEMY_POOL_CAPACITY,
     });
     this.bossEntity.setElementReactionCallback((ev) => this.handleElementReaction(ev));
+    this.projectilePool?.setCustomImpactCallback((x, y, frame, displayPx) => {
+      this.bossEntity?.spawnCustomImpactVfx(x, y, frame, displayPx);
+    });
     this.trainingDummy = new TrainingDummy(this);
     this.trainingDummy.setElementReactionCallback((ev) => this.handleElementReaction(ev));
     this.trainingDummy.spawnNear(
@@ -1232,6 +1307,11 @@ export class GameScene extends Phaser.Scene {
     );
     this.particlePool = new ParticlePool(this, PARTICLE_POOL_CAPACITY);
     this.combatVfxPool = new CombatVfxPool(this, COMBAT_VFX_POOL_CAPACITY);
+    this.modernVfxLayer = this.svgTextureBaker
+      ? new ModernVfxLayer(this, this.svgTextureBaker, 37)
+      : null;
+    this.combatVfxPool.setModernVfxLayer(this.modernVfxLayer);
+    this.bossEntity.setArtEngine(this.svgTextureBaker, this.modernVfxLayer);
     this.floatingTextPool = new FloatingTextPool(this, FLOATING_TEXT_POOL_CAPACITY);
     this.weaponSparkAccumMs = 0;
     this.bossEntity.setCombatVfxPool(this.combatVfxPool);
@@ -1395,9 +1475,12 @@ export class GameScene extends Phaser.Scene {
     if (rawDeltaMs > 0) {
       this.emaFrameTimeMs = this.emaFrameTimeMs * 0.88 + rawDeltaMs * 0.12;
     }
+    this.svgTextureBaker?.stepQueue(4);
+    this.modernVfxLayer?.update(clampedDeltaMs);
 
     const playing = gameManager.isPlaying();
     const isDead = this.deathState.isDead;
+    this.player?.setDeadVisual(isDead);
     const canControlWorld =
       playing &&
       !isDead &&
@@ -1447,6 +1530,7 @@ export class GameScene extends Phaser.Scene {
       this.spellSystem?.update(clampedDeltaMs);
       this.liquidSystem?.update(clampedDeltaMs);
       this.playerHurtIframeMs = Math.max(0, this.playerHurtIframeMs - clampedDeltaMs);
+      this.player?.setIframeBlinkRemainingMs(this.playerHurtIframeMs);
 
       // Step Player Status Effects (1000ms Burn / Poison DoT ticks)
       if (!isDead && this.playerStatuses && this.characterStats) {
@@ -1898,9 +1982,11 @@ export class GameScene extends Phaser.Scene {
       if (dummyTarget) {
         playerTargets.push(wrapVampiricTarget(dummyTarget));
       }
-      const bossTarget = this.bossEntity?.getHitTarget();
-      if (bossTarget) {
-        playerTargets.push(wrapVampiricTarget(bossTarget));
+      if (this.bossEntity) {
+        const bossTargets = this.bossEntity.getHitTargets();
+        for (let i = 0; i < bossTargets.length; i += 1) {
+          playerTargets.push(wrapVampiricTarget(bossTargets[i]));
+        }
       }
       if (this.enemyPool) {
         const enemyTargets = this.enemyPool.getHitTargets(onEnemyKilled);
@@ -1996,13 +2082,19 @@ export class GameScene extends Phaser.Scene {
     if (playing && this.bossEntity && this.bossEntity.isActive() && this.activeWorld && playerBody) {
       const playerCenterX = playerBody.x + playerBody.width / 2;
       const playerCenterY = playerBody.y + playerBody.height / 2;
-      const bossDirty = this.bossEntity.update(
-        clampedDeltaMs,
-        this.activeWorld,
-        playerCenterX,
-        playerCenterY,
-        !this.deathState.isDead
-      );
+      let bossDirty = false;
+      try {
+        bossDirty = this.bossEntity.update(
+          clampedDeltaMs,
+          this.activeWorld,
+          playerCenterX,
+          playerCenterY,
+          !this.deathState.isDead,
+          this.playerHurtIframeMs
+        );
+      } catch (err: unknown) {
+        console.error('[GameScene] Boss update error recovered safely without freezing loop:', err);
+      }
 
       if (this.bossEntity.isActive()) {
         const bossTile = this.bossEntity.getCenterTile();
@@ -2017,8 +2109,8 @@ export class GameScene extends Phaser.Scene {
 
         if (despawnCheck.shouldDespawn) {
           const bossName = this.bossEntity.getBossData()?.name ?? 'Boss';
-          this.bossEntity.despawn();
-          this.bossSystem?.despawnActiveBoss(
+          this.despawnAllBosses(
+            despawnCheck.reason === 'player_dead' ? 'player_dead' : 'out_of_range',
             despawnCheck.reason === 'player_dead' ? 'player_dead' : 'out_of_range'
           );
           eventBus.emit('hud:notice', {
@@ -2028,7 +2120,6 @@ export class GameScene extends Phaser.Scene {
                 : `${bossName} savaş alanından çekildi.`,
             tone: 'info',
           });
-          this.emitBossChanged();
           this.emitSnapshot(this.time.now, true);
         } else {
           const snap = this.bossEntity.getActiveSnapshot();
@@ -2056,6 +2147,8 @@ export class GameScene extends Phaser.Scene {
           }
         }
       }
+    } else if (this.bossEntity && !this.bossEntity.isActive()) {
+      this.bossEntity.ensureCleanedWhenInactive();
     }
 
     if (playing && this.dungeonSystem && this.activeWorld && playerBody) {
@@ -2508,6 +2601,7 @@ export class GameScene extends Phaser.Scene {
   private buildBackdrop(): void {
     const cam = this.cameras.main;
     this.parallaxBg = new BiomeParallaxBackground(this);
+    this.parallaxBg.refreshPixelBackgrounds();
     this.parallaxBg.setGraphicsQuality(this.currentGraphicsQuality);
     this.parallaxBg.resize(cam.width, cam.height, this.currentZoom);
   }
@@ -2523,6 +2617,7 @@ export class GameScene extends Phaser.Scene {
       this.spawnPixelY,
       settingsManager.getKeyBindings()
     );
+    this.player.attachHeroPixelSprite();
 
     const defaults = resolveDefaultOuterRealmsState(
       this.activeWorldResult?.metadata.worldGenVersion ?? WORLD_GEN_VERSION,
@@ -6238,6 +6333,10 @@ export class GameScene extends Phaser.Scene {
           this.hideHelmet = settings.hideHelmet;
           this.player?.setArmorVisuals(this.resolvePlayerArmorVisuals());
         }
+        if (settings.smartCursorEnabled !== this.smartCursorEnabled) {
+          this.smartCursorEnabled = settings.smartCursorEnabled;
+          this.emitSnapshot(this.time.now, true);
+        }
         if (settings.enablePlaytestPlugin !== this.playtestPluginEnabled) {
           this.playtestPluginEnabled = settings.enablePlaytestPlugin;
           if (!this.playtestPluginEnabled) {
@@ -8237,6 +8336,24 @@ export class GameScene extends Phaser.Scene {
           this.handlePlaytestSummonAndFight(command.kind, command.targetId, command.enableBot);
         }
         break;
+      case 'PLAYTEST_CLEAR_ACTIVE_BOSS':
+        if (this.playtestPluginEnabled) {
+          const hadBoss = this.bossEntity?.isActive() ?? false;
+          this.despawnAllBosses('pt_clear', 'world_reset');
+          if (hadBoss) {
+            eventBus.emit('hud:notice', {
+              message: '🧹 Aktif boss ve tüm görsel/efekt katmanları temizlendi.',
+              tone: 'info',
+            });
+            this.emitSnapshot(this.time.now, true);
+          } else {
+            eventBus.emit('hud:notice', {
+              message: 'Şu anda aktif bir boss yok (sahne temizlendi).',
+              tone: 'info',
+            });
+          }
+        }
+        break;
       case 'PLAYTEST_RESET_TELEMETRY':
         if (this.playtestPluginEnabled) {
           this.resetPlaytestTelemetry();
@@ -9287,6 +9404,9 @@ export class GameScene extends Phaser.Scene {
       }
       case 'SMART_CURSOR_TOGGLE': {
         this.smartCursorEnabled = command.enabled ?? !this.smartCursorEnabled;
+        if (settingsManager.isSmartCursorEnabled() !== this.smartCursorEnabled) {
+          settingsManager.setSmartCursorEnabled(this.smartCursorEnabled);
+        }
         soundEngine.playSfx('ui_click');
         this.emitSnapshot(this.time.now, true);
         eventBus.emit('hud:notice', {
@@ -10157,12 +10277,9 @@ export class GameScene extends Phaser.Scene {
     const blockLight = this.activeWorld.getBlockLight(pTile.x, pTile.y);
     const skyFactor = gameManager.getGameTime().ambientSkyFactor;
     const spec = this.getPlayerDynamicLightSpec();
-    // Only true carried/equipped/pet light sources illuminate the hero sprite;
-    // the subtle unlit near-vision aura does NOT artificially brighten the character in pitch-black caves.
-    const petActive = this.activeCompanionBonuses.activePet !== null;
-    const activeSelfLight = spec.isTorchLike || petActive ? spec.intensity : 0;
-    const eff = computeEffectiveTileLight(skyLight, blockLight, skyFactor, activeSelfLight);
-    return Math.max(0, Math.min(1, eff / MAX_LIGHT_LEVEL));
+    // v5.1.0: Player's warm cave lantern light keeps the hero crisply readable underground
+    const eff = computeEffectiveTileLight(skyLight, blockLight, skyFactor, spec.intensity);
+    return Math.max(0.52, Math.min(1, eff / MAX_LIGHT_LEVEL));
   }
 
   private updateBreathingLightGlow(dtSec: number, dtMs: number): void {
@@ -10278,24 +10395,25 @@ export class GameScene extends Phaser.Scene {
       gfx.fillCircle(s.x, s.y, rOuter * 0.52);
     }
 
-    // v2.5.1: Smooth 60 FPS warm additive halo around player when holding a Torch / luminous item
+    // v5.1.0: Smooth 60 FPS warm additive halo around player when holding a Torch OR exploring caves
     if (this.player) {
       const spec = this.getPlayerDynamicLightSpec();
-      if (spec.isTorchLike) {
+      const underground = this.isPlayerUndergroundOrSheltered();
+      if (spec.isTorchLike || underground) {
         const body = this.player.getBody();
         const px = body.x + body.width * 0.5;
         const py = body.y + body.height * 0.42;
-        const pulse = 0.92 + Math.sin(this.lightGlowAnimSec * 5.2) * 0.08;
-        const outerR = Math.min(72, spec.radius * TILE_SIZE * 0.54) * pulse;
-        const caveBoost = this.isPlayerUndergroundOrSheltered() ? 1.15 : nightBoost;
-        gfx.fillStyle(spec.color, 0.032 * caveBoost);
+        const pulse = 0.93 + Math.sin(this.lightGlowAnimSec * 5.2) * 0.07;
+        const outerR = Math.min(78, spec.radius * TILE_SIZE * (spec.isTorchLike ? 0.56 : 0.48)) * pulse;
+        const caveBoost = underground ? (spec.isTorchLike ? 1.18 : 0.85) : nightBoost;
+        gfx.fillStyle(spec.color, 0.036 * caveBoost);
         gfx.fillCircle(px, py, outerR);
-        gfx.fillStyle(spec.color, 0.04 * caveBoost);
-        gfx.fillCircle(px, py, outerR * 0.74);
-        gfx.fillStyle(spec.color, 0.048 * caveBoost);
-        gfx.fillCircle(px, py, outerR * 0.5);
-        gfx.fillStyle(spec.color, 0.055 * caveBoost);
-        gfx.fillCircle(px, py, outerR * 0.28);
+        gfx.fillStyle(spec.color, 0.044 * caveBoost);
+        gfx.fillCircle(px, py, outerR * 0.72);
+        gfx.fillStyle(spec.color, 0.052 * caveBoost);
+        gfx.fillCircle(px, py, outerR * 0.48);
+        gfx.fillStyle(spec.color, 0.058 * caveBoost);
+        gfx.fillCircle(px, py, outerR * 0.26);
       }
 
       // v3.3.0: Smooth 60 FPS colored additive halo centered on the active Companion Pet sprite
@@ -10390,9 +10508,11 @@ export class GameScene extends Phaser.Scene {
     readonly color: number;
     readonly isTorchLike: boolean;
   } {
-    let radius = 2.6;
-    let intensity = 4.0;
-    let color = 0xffe4b5;
+    // v5.1.0: Warm baseline underground lantern so caves are atmospheric & readable even without a torch
+    const isUnderground = this.isPlayerUndergroundOrSheltered();
+    let radius = isUnderground ? 6.8 : 3.4;
+    let intensity = isUnderground ? 10.5 : 5.5;
+    let color = 0xffcf7a;
     let isTorchLike = false;
 
     const selected = this.inventorySystem?.getSelectedSlot() ?? null;
@@ -12346,11 +12466,8 @@ export class GameScene extends Phaser.Scene {
       this.playerStatuses?.clear();
       this.closeAllModals();
 
-      if (this.bossEntity && this.bossEntity.isActive()) {
-        this.bossEntity.despawn();
-        this.bossSystem?.despawnActiveBoss('player_dead');
-        this.emitBossChanged();
-      }
+      // Unconditionally clear ALL boss rigs, sprites, hazards, VFX, and boss projectiles on hardcore death
+      this.despawnAllBosses('player_dead', 'player_dead');
       if (this.dungeonSystem && this.activeWorld) {
         if (this.dungeonSystem.handlePlayerDeath(this.activeWorld)) {
           this.emitDungeonChanged();
@@ -12409,11 +12526,8 @@ export class GameScene extends Phaser.Scene {
     this.playerStatuses?.clear();
     this.closeAllModals();
 
-    if (this.bossEntity && this.bossEntity.isActive()) {
-      this.bossEntity.despawn();
-      this.bossSystem?.despawnActiveBoss('player_dead');
-      this.emitBossChanged();
-    }
+    // Unconditionally clear ALL boss rigs, sprites, hazards, VFX, and boss projectiles on player death
+    this.despawnAllBosses('player_dead', 'player_dead');
     if (this.dungeonSystem && this.activeWorld) {
       if (this.dungeonSystem.handlePlayerDeath(this.activeWorld)) {
         this.emitDungeonChanged();
@@ -12430,10 +12544,28 @@ export class GameScene extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * Central v4.7.4 ghost-boss eradication gate: unconditionally destroys every active boss
+   * container, wing/limb sprite, segment chain, arena hazard, VFX layer, and boss projectile.
+   */
+  private despawnAllBosses(
+    trigger: 'player_dead' | 'player_respawn' | 'out_of_range' | 'pt_clear' | 'world_reset',
+    bossSystemReason: 'player_dead' | 'out_of_range' | 'world_reset'
+  ): void {
+    this.bossEntity?.despawn(trigger);
+    this.bossEntity?.ensureCleanedWhenInactive();
+    this.projectilePool?.clearEnemyProjectiles();
+    this.bossSystem?.despawnActiveBoss(bossSystemReason);
+    this.emitBossChanged();
+  }
+
   private handlePlayerRespawn(): void {
     if (!this.deathState.isDead || this.deathState.isHardcore || gameManager.isHardcoreDeath()) {
       return;
     }
+    // Secondary guarantee on respawn: zero ghost boss sprites, wings, hazards, or projectiles remain
+    this.despawnAllBosses('player_respawn', 'player_dead');
+
     let respawnX = this.spawnPixelX;
     let respawnY = this.spawnPixelY;
     let usedBed = false;
@@ -13610,12 +13742,27 @@ export class GameScene extends Phaser.Scene {
       if (!itemDef) {
         continue;
       }
-      const texKey = this.textures.exists(itemDef.iconKey)
-        ? itemDef.iconKey
-        : ASSET_KEYS.ITEM_ECHO_SHARD;
+      const overrideTex = itemIconOverrideLoader.resolvePhaserOverrideTexture(
+        this,
+        itemDef.iconKey
+      );
+      const texKey = overrideTex
+        ? overrideTex.textureKey
+        : this.textures.exists(itemDef.iconKey)
+          ? itemDef.iconKey
+          : ASSET_KEYS.ITEM_ECHO_SHARD;
       const worldX = (entry.x + 0.5) * TILE_SIZE;
       const worldY = entry.y * TILE_SIZE - 5;
       const img = this.add.image(worldX, worldY, texKey).setDepth(20).setOrigin(0.5, 0.5);
+      if (overrideTex) {
+        img.setScale(
+          computeAspectFitWorldScale(
+            overrideTex.width,
+            overrideTex.height,
+            PEDESTAL_ITEM_OVERRIDE_MAX_WORLD_PX
+          )
+        );
+      }
       this.pedestalSprites.set(makePedestalKey(entry.x, entry.y), img);
     }
   }
@@ -13856,7 +14003,8 @@ export class GameScene extends Phaser.Scene {
     this.spellSystem?.notifyCombatActivity();
 
     if (resolution.outcome === 'hit' || resolution.outcome === 'blocked') {
-      this.playerHurtIframeMs = 450;
+      this.playerHurtIframeMs = 650;
+      this.player.setIframeBlinkRemainingMs(this.playerHurtIframeMs);
       if (ev.knockbackX !== 0 || ev.knockbackY !== 0) {
         const mult = resolution.outcome === 'blocked' ? 0.45 : 1;
         this.player.applyKnockback(ev.knockbackX * mult, ev.knockbackY * mult);
@@ -18192,6 +18340,16 @@ export class GameScene extends Phaser.Scene {
     if (this.combatVfxPool) {
       this.combatVfxPool.destroy();
       this.combatVfxPool = null;
+    }
+
+    if (this.modernVfxLayer) {
+      this.modernVfxLayer.destroy();
+      this.modernVfxLayer = null;
+    }
+
+    if (this.svgTextureBaker) {
+      this.svgTextureBaker.destroy();
+      this.svgTextureBaker = null;
     }
 
     if (this.floatingTextPool) {

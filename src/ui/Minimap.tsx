@@ -87,8 +87,8 @@ export function Minimap({
   const mapHeight = spec.height;
   const topOffsetStyle =
     hudDeviceTier === 'tablet'
-      ? 'calc(3.15rem + env(safe-area-inset-top))'
-      : 'calc(4rem + env(safe-area-inset-top))';
+      ? 'calc(2.85rem + env(safe-area-inset-top))'
+      : 'calc(3.15rem + env(safe-area-inset-top))';
   const rightOffsetStyle = 'max(0.75rem, env(safe-area-inset-right))';
   const scaleTransformStyle =
     hudScale !== 1
@@ -248,11 +248,11 @@ export function Minimap({
           data-testid="minimap-toggle-btn"
           aria-expanded={false}
           aria-label="Minimap'i Göster (Tab)"
-          title="Minimap'i Göster (Tab)"
+          title={`Minimap'i Göster (Tab) · Keşif %${exploration.exploredPercent.toFixed(1)}`}
           onClick={handleToggleCollapse}
-          className="cursor-pointer border border-[#334666] bg-[#0e1729]/92 px-2.5 py-1 font-mono text-[10.5px] font-bold tracking-wider text-[#cbd8eb] shadow-[0_3px_0_rgba(6,10,18,0.75)] hover:border-[#f2b749] hover:text-[#f2b749]"
+          className="cursor-pointer border border-[#2b3f63]/80 bg-[#0b1220]/76 px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#cbd8eb] transition-colors hover:border-[#f2b749] hover:text-[#f2b749]"
         >
-          HARİTA · %{exploration.exploredPercent.toFixed(1)}
+          🗺 %{exploration.exploredPercent.toFixed(0)}
         </button>
       </div>
     );
@@ -268,26 +268,46 @@ export function Minimap({
         right: rightOffsetStyle,
         ...scaleTransformStyle,
       }}
-      className="pointer-events-auto fixed z-10 border-2 border-[#334666] bg-[#0d1526]/95 p-1.5 text-[#e7eef8] shadow-[0_4px_0_rgba(6,10,18,0.82)] select-none"
+      className="group pointer-events-auto fixed z-10 border border-[#2b3f63]/85 bg-[#09101d]/78 p-1 text-[#e7eef8] shadow-[0_3px_0_rgba(5,9,18,0.6)] select-none"
     >
-      <div className="mb-1 flex items-center justify-between gap-1.5 px-0.5">
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-[10px] font-bold tracking-wider text-[#f2b749] uppercase">
-            Harita
-          </span>
-          <span
-            data-testid="minimap-explored-percent"
-            className="font-mono text-[10px] tabular-nums text-[#9fb2cf]"
-          >
-            %{exploration.exploredPercent.toFixed(1)}
-          </span>
-        </div>
+      <div className="relative">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Büyük Dünya Haritasını Açmak İçin Tıkla"
+          title={`Dünya Haritasını Aç (M) · X:${tileX}, Y:${tileY} · ${exploration.waystones.length} Taş · ${exploration.pins.length} İşaret`}
+          onClick={(event) => {
+            event.currentTarget.blur();
+            eventBus.emit('UI_COMMAND', { type: 'MAP_TOGGLE' });
+          }}
+          className="block cursor-pointer border border-[#1e2d47]/90 bg-[#070c16] p-0 focus-visible:outline-2 focus-visible:outline-[#f2b749]"
+        >
+          <canvas
+            ref={canvasRef}
+            width={mapWidth}
+            height={mapHeight}
+            data-testid="minimap-canvas"
+            data-zoom={zoomLevel}
+            data-size={effectiveSize}
+            style={{ width: `${mapWidth}px`, height: `${mapHeight}px` }}
+            className="block [image-rendering:pixelated]"
+          />
+        </button>
 
-        <div className="flex items-center gap-1">
+        {/* Top-left subtle explored % chip */}
+        <span
+          data-testid="minimap-explored-percent"
+          className="pointer-events-none absolute top-1 left-1 bg-[#070c16]/75 px-1 py-0.2 font-mono text-[8.5px] font-bold tabular-nums text-[#cbd8eb]/85"
+        >
+          %{exploration.exploredPercent.toFixed(0)}
+        </span>
+
+        {/* Top-right subtle hover-sharpening controls */}
+        <div className="absolute top-1 right-1 flex items-center gap-0.5 opacity-40 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
           {onChangeMinimapSize && (
             <div
               data-testid="minimap-size-switcher"
-              className="flex items-center border border-[#324463] bg-[#0e172a]"
+              className="flex items-center border border-[#2b3f63]/90 bg-[#0a1222]/90"
             >
               {MINIMAP_SIZE_ORDER.map((sizeId) => {
                 const sizeSpec = MINIMAP_SIZE_SPECS[sizeId];
@@ -302,7 +322,7 @@ export function Minimap({
                     aria-label={`Minimap Boyutu: ${sizeSpec.label}`}
                     title={`Minimap Boyutu: ${sizeSpec.label} (${sizeSpec.width}×${sizeSpec.height})`}
                     onClick={(event) => handleSelectSize(event, sizeId)}
-                    className={`cursor-pointer px-1 py-0.5 font-mono text-[9px] font-extrabold transition-colors ${
+                    className={`cursor-pointer px-1 py-0.2 font-mono text-[8.5px] font-extrabold transition-colors ${
                       isActive
                         ? 'bg-[#36260c] text-[#fde68a]'
                         : 'text-[#8ea6ca] hover:bg-[#162540] hover:text-white'
@@ -321,7 +341,7 @@ export function Minimap({
             aria-label={`Minimap Yakınlaştırma (${zoomLevel}x)`}
             title="Yakınlaştırma (1x / 2x)"
             onClick={handleToggleZoom}
-            className="cursor-pointer border border-[#324463] bg-[#142038] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#e7eef8] hover:border-[#f2b749] hover:text-[#fde68a]"
+            className="cursor-pointer border border-[#2b3f63]/90 bg-[#0a1222]/90 px-1 py-0.2 font-mono text-[8.5px] font-bold text-[#e7eef8] hover:border-[#f2b749] hover:text-[#fde68a]"
           >
             {zoomLevel}x
           </button>
@@ -332,7 +352,7 @@ export function Minimap({
             aria-label="Büyük Dünya Haritasını Aç (M)"
             title="Büyük Harita (M)"
             onClick={handleOpenMap}
-            className="cursor-pointer border border-[#324463] bg-[#142038] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#7dd3fc] hover:border-[#38bdf8] hover:text-white"
+            className="cursor-pointer border border-[#2b3f63]/90 bg-[#0a1222]/90 px-1 py-0.2 font-mono text-[8.5px] font-bold text-[#7dd3fc] hover:border-[#38bdf8] hover:text-white"
           >
             M
           </button>
@@ -344,41 +364,15 @@ export function Minimap({
             aria-label="Minimap'i Gizle (Tab)"
             title="Gizle (Tab)"
             onClick={handleToggleCollapse}
-            className="cursor-pointer border border-[#324463] bg-[#142038] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#9fb2cf] hover:border-[#f2b749] hover:text-white"
+            className="cursor-pointer border border-[#2b3f63]/90 bg-[#0a1222]/90 px-1 py-0.2 font-mono text-[8.5px] font-bold text-[#9fb2cf] hover:border-[#f2b749] hover:text-white"
           >
             ×
           </button>
         </div>
-      </div>
 
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label="Büyük Dünya Haritasını Açmak İçin Tıkla"
-        onClick={(event) => {
-          event.currentTarget.blur();
-          eventBus.emit('UI_COMMAND', { type: 'MAP_TOGGLE' });
-        }}
-        className="block cursor-pointer border border-[#24344f] bg-[#080d18] p-0 focus-visible:outline-2 focus-visible:outline-[#f2b749]"
-      >
-        <canvas
-          ref={canvasRef}
-          width={mapWidth}
-          height={mapHeight}
-          data-testid="minimap-canvas"
-          data-zoom={zoomLevel}
-          data-size={effectiveSize}
-          style={{ width: `${mapWidth}px`, height: `${mapHeight}px` }}
-          className="block [image-rendering:pixelated]"
-        />
-      </button>
-
-      <div className="mt-1 flex items-center justify-between px-0.5 font-mono text-[9px] tabular-nums text-[#8da3c4]">
-        <span>
+        {/* Bottom-left subtle coordinates on hover */}
+        <span className="pointer-events-none absolute bottom-1 left-1 bg-[#070c16]/75 px-1 py-0.2 font-mono text-[8.5px] tabular-nums text-[#9fb2cf] opacity-0 transition-opacity duration-200 group-hover:opacity-95">
           {tileX}, {tileY}
-        </span>
-        <span>
-          {exploration.waystones.length} Taş · {exploration.pins.length} İşaret
         </span>
       </div>
     </aside>

@@ -20,6 +20,7 @@ import {
   formatHappinessPriceBadge,
   getHappinessTierColorHex,
   getHappinessTierLabel,
+  NPC_HAPPINESS_PROFILES,
 } from '../systems/npcHappinessLogic';
 import {
   ALL_QUALITY_TIERS,
@@ -221,12 +222,55 @@ export function NPCModal({
     ? formatHappinessPriceBadge(selectedHappiness)
     : null;
 
+  const happinessStatusBadges = useMemo(() => {
+    if (!selectedNpc || !selectedHappiness) {
+      return [];
+    }
+    const profile = NPC_HAPPINESS_PROFILES[selectedNpc.id];
+    const biomeFav = profile.isWanderer || profile.favoriteBiomes.includes(selectedHappiness.currentBiomeId);
+    const biomeDisliked = !profile.isWanderer && profile.dislikedBiomes.includes(selectedHappiness.currentBiomeId);
+    const biomeTone: 'pos' | 'neg' | 'neu' = biomeFav ? 'pos' : biomeDisliked ? 'neg' : 'neu';
+    const roomTone: 'pos' | 'neg' | 'neu' = profile.isWanderer
+      ? 'pos'
+      : selectedHappiness.isHoused
+        ? 'pos'
+        : 'neg';
+    const neighborTone: 'pos' | 'neg' | 'neu' =
+      selectedHappiness.nearbyNpcCount >= 1 && selectedHappiness.nearbyNpcCount <= 2
+        ? 'pos'
+        : selectedHappiness.nearbyNpcCount >= 4
+          ? 'neg'
+          : 'neu';
+
+    return [
+      {
+        id: 'biome',
+        label: biomeTone === 'pos' ? '🗺 Biyom +' : biomeTone === 'neg' ? '🗺 Biyom -' : '🗺 Biyom •',
+        tone: biomeTone,
+      },
+      {
+        id: 'room',
+        label: roomTone === 'pos' ? '🏠 Oda +' : '🏠 Oda -',
+        tone: roomTone,
+      },
+      {
+        id: 'neighbor',
+        label:
+          neighborTone === 'pos'
+            ? '👥 Komşu +'
+            : neighborTone === 'neg'
+              ? '👥 Komşu -'
+              : '👥 Komşu •',
+        tone: neighborTone,
+      },
+    ];
+  }, [selectedNpc, selectedHappiness]);
+
   return (
     <RpgModalShell
       testId="npc-modal"
       closeBtnTestId="npc-modal-close"
       title="Yerleşim & NPC"
-      subtitle={`${npcs.settlementTierLabel} · ${npcs.housedCount}/${npcs.totalNpcCount} Yerleşik · ${npcs.houses.length} Geçerli Ev`}
       accentHex={selectedNpc?.accentHex ?? '#f2b749'}
       icon={
         portraitUrl ? (
@@ -244,47 +288,42 @@ export function NPCModal({
         )
       }
       maxWidthClass="max-w-5xl"
-      heightClass="h-[min(92dvh,650px)]"
+      heightClass="h-[min(92dvh,660px)]"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row"
       onClose={onClose}
       headerRight={
-        <span
-          data-testid="npc-settlement-tier"
-          data-tier={npcs.settlementTier}
-          className="hidden border border-[#f2b749]/80 bg-[#271e0c] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#fde68a] sm:inline-block"
-        >
-          {npcs.settlementTierLabel} · {npcs.housedCount}/{npcs.totalNpcCount} NPC
-        </span>
-      }
-      footer={
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
-            <span
-              data-testid="npc-wallet"
-              className="border border-[#ca8a04]/70 bg-[#251d0b] px-2.5 py-1 text-[11px] font-bold text-[#fde047]"
-            >
-              Cüzdan: {formatCopperCoins(wallet.copper)}
-            </span>
-            <span className="border border-[#7e22ce]/70 bg-[#201036] px-2.5 py-1 text-[11px] font-bold text-[#e9d5ff]">
-              Kadim Para: {wallet.ancientTokens}
-            </span>
-          </div>
-          <div className="flex items-center gap-2 font-mono text-[10px] text-[#8da3c4]">
-            <span className="hidden lg:inline">{SETTLEMENT_TIER_NEXT_HINTS[npcs.settlementTier]}</span>
-            <span className="text-[#7dd3fc]">Kısayol: N · Esc</span>
-          </div>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums">
+          <span
+            data-testid="npc-wallet"
+            className="rounded-md border border-[#ca8a04]/70 bg-[#251d0b] px-2.5 py-1 font-bold text-[#fde047]"
+            title="Cüzdan"
+          >
+            🪙 {formatCopperCoins(wallet.copper)}
+          </span>
+          <span
+            className="hidden rounded-md border border-[#7e22ce]/70 bg-[#201036] px-2.5 py-1 font-bold text-[#e9d5ff] md:inline-block"
+            title="Kadim Para"
+          >
+            ◆ {wallet.ancientTokens}
+          </span>
+          <span
+            data-testid="npc-settlement-tier"
+            data-tier={npcs.settlementTier}
+            className="hidden rounded-md border border-[#f2b749]/70 bg-[#271e0c] px-2.5 py-1 font-bold text-[#fde68a] sm:inline-block"
+          >
+            {npcs.settlementTierLabel} · {npcs.housedCount}/{npcs.totalNpcCount}
+          </span>
         </div>
       }
     >
-      {/* Left Column: Selected NPC Portrait + Happiness + Resident Selector */}
-      <aside className="flex shrink-0 flex-col border-b border-[#24344f] bg-[#0b1220] md:w-64 md:border-r md:border-b-0">
-        {/* Compact Selected NPC Portrait & Happiness Bar */}
+      {/* Left Column: Selected NPC Portrait + Clean Happiness Bar & Short Badges + Resident Selector */}
+      <aside className="flex shrink-0 flex-col border-b border-[#24344f] bg-[#0b1220] md:w-72 md:border-r md:border-b-0">
         {selectedNpc && (
-          <div className="border-b border-[#22314d] bg-[#101a2e] p-2.5 sm:p-3">
-            <div className="flex items-center gap-2.5">
+          <div className="border-b border-[#22314d] bg-[#101a2e] p-3">
+            <div className="flex items-center gap-3">
               <div
                 data-testid="npc-modal-portrait-frame"
-                className="flex h-[96px] w-[66px] shrink-0 items-center justify-center border-2 bg-[#080e1a] shadow-[inset_0_0_16px_rgba(0,0,0,0.65)]"
+                className="flex h-[96px] w-[66px] shrink-0 items-center justify-center rounded-md border-2 bg-[#080e1a] shadow-[inset_0_0_16px_rgba(0,0,0,0.65)]"
                 style={{ borderColor: selectedNpc.accentHex }}
               >
                 {portraitUrl && (
@@ -302,45 +341,44 @@ export function NPCModal({
               </div>
               <div className="min-w-0 flex-1">
                 <div
-                  className="truncate text-xs font-extrabold"
+                  className="truncate text-sm font-extrabold"
                   style={{ color: selectedNpc.accentHex }}
                 >
                   {selectedNpc.name}
                 </div>
-                <div className="truncate text-[10px] text-[#9fb2cf]">
-                  {selectedNpc.personalityLabel} ·{' '}
+                <div className="mt-0.5 truncate text-xs text-[#9fb2cf]">
                   {selectedNpc.isTemporaryVisitor
                     ? 'Gezgin'
                     : selectedNpc.housed
                       ? ROUTINE_LABELS[selectedNpc.routineState]
                       : 'Yerleşmedi'}
                 </div>
-                <div className="mt-1.5 flex items-center gap-1.5">
+                <div className="mt-2 flex items-center gap-2">
                   <span
                     data-testid="npc-happiness-badge"
                     data-tier={selectedHappiness?.tier ?? 'neutral'}
-                    className="font-mono text-[9.5px] font-bold"
+                    className="font-mono text-xs font-bold"
                     style={{ color: happinessColorHex }}
                   >
                     {happinessTierLabel}
                   </span>
-                  <div className="h-1.5 flex-1 overflow-hidden border border-[#253654] bg-[#09101d]">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full border border-[#253654] bg-[#09101d]">
                     <div
-                      className="h-full"
+                      className="h-full rounded-full"
                       style={{
                         width: `${happinessBarPct}%`,
                         backgroundColor: happinessColorHex,
                       }}
                     />
                   </div>
-                  <span className="font-mono text-[9.5px] font-bold tabular-nums text-[#cbd8eb]">
+                  <span className="font-mono text-xs font-bold tabular-nums text-[#cbd8eb]">
                     {happinessScore}
                   </span>
                 </div>
                 {happinessPriceBadge && (
                   <div
                     data-testid="npc-happiness-price-badge"
-                    className="mt-1 truncate font-mono text-[9px] font-semibold"
+                    className="mt-1 truncate font-mono text-xs font-semibold"
                     style={{ color: happinessColorHex }}
                   >
                     {happinessPriceBadge}
@@ -348,23 +386,38 @@ export function NPCModal({
                 )}
               </div>
             </div>
-            {selectedHappiness && (
-              <p
-                data-testid="npc-happiness-summary"
-                className="mt-1.5 border-t border-[#1e2d47] pt-1.5 text-[10px] leading-snug text-[#9fb2cf]"
+
+            {happinessStatusBadges.length > 0 && (
+              <div
+                data-testid="npc-happiness-badges"
+                title={selectedHappiness?.reasonSummary}
+                className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#1e2d47] pt-2"
               >
-                {selectedHappiness.reasonSummary}
-              </p>
+                {happinessStatusBadges.map((b) => (
+                  <span
+                    key={b.id}
+                    className={`rounded border px-2 py-0.5 text-xs font-bold ${
+                      b.tone === 'pos'
+                        ? 'border-[#10b981]/60 bg-[#0c291f] text-[#86efac]'
+                        : b.tone === 'neg'
+                          ? 'border-[#ef4444]/60 bg-[#2c1118] text-[#fca5a5]'
+                          : 'border-[#334155] bg-[#111b2e] text-[#94a3b8]'
+                    }`}
+                  >
+                    {b.label}
+                  </span>
+                ))}
+              </div>
             )}
           </div>
         )}
 
-        {/* Resident List (Horizontal compact strip on mobile, vertical list on desktop) */}
-        <div className="flex items-center justify-between px-2.5 pt-2 pb-1 text-[10px] font-bold tracking-wider text-[#8da3c4] uppercase">
+        {/* Resident List */}
+        <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5 text-xs font-bold tracking-wider text-[#8da3c4] uppercase">
           <span>Sakinler ({npcs.housedCount}/{npcs.totalNpcCount})</span>
         </div>
 
-        <div className="rpg-scroll flex gap-1.5 overflow-x-auto px-2.5 pb-2 md:min-h-0 md:flex-1 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:pb-2.5">
+        <div className="rpg-scroll flex gap-2 overflow-x-auto px-3 pb-2.5 md:min-h-0 md:flex-1 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:pb-3">
           {npcs.npcs.map((npc) => {
             const isSelected = selectedNpc?.id === npc.id;
             const iconUrl = assetRegistry.getIconDataUrl(npc.spriteKey);
@@ -376,13 +429,13 @@ export function NPCModal({
                 data-testid={`npc-select-${npc.id}`}
                 data-housed={npc.housed ? 'true' : 'false'}
                 onClick={(event) => handleSelectNpc(npc.id, event)}
-                className={`flex shrink-0 cursor-pointer items-center gap-2 border p-1.5 text-left transition-colors md:w-full md:p-2 ${
+                className={`flex shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border p-2 text-left transition-colors md:w-full ${
                   isSelected
                     ? 'border-[#f2b749] bg-[#182742]'
                     : 'border-[#253652] bg-[#111b2e] hover:border-[#49638f]'
                 }`}
               >
-                <div className="flex h-11 w-8 shrink-0 items-center justify-center border border-[#2c3f60] bg-[#0c1424]">
+                <div className="flex h-11 w-8 shrink-0 items-center justify-center rounded border border-[#2c3f60] bg-[#0c1424]">
                   {iconUrl && (
                     <img
                       src={iconUrl}
@@ -397,12 +450,12 @@ export function NPCModal({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div
-                    className="truncate text-[11px] font-bold"
+                    className="truncate text-xs font-extrabold"
                     style={{ color: npc.accentHex }}
                   >
                     {npc.name}
                   </div>
-                  <div className="hidden truncate font-mono text-[9.5px] md:block">
+                  <div className="hidden truncate font-mono text-xs md:block">
                     <span
                       className={
                         npc.isTemporaryVisitor
@@ -415,9 +468,9 @@ export function NPCModal({
                       }
                     >
                       {npc.isTemporaryVisitor
-                        ? 'Gezgin Ziyaretçi'
+                        ? 'Gezgin'
                         : npc.housed
-                          ? `Yerleşik · ${ROUTINE_LABELS[npc.routineState]}`
+                          ? ROUTINE_LABELS[npc.routineState]
                           : npc.eligible
                             ? 'Ev Bekliyor'
                             : 'Şart Gerekli'}
@@ -430,12 +483,12 @@ export function NPCModal({
         </div>
       </aside>
 
-      {/* Right Column: Tabs + Content */}
+      {/* Right Column: Tabs + Balanced Airy Content */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Tab Bar */}
         <nav
           aria-label="NPC Sekmeleri"
-          className="flex flex-wrap items-center gap-1.5 border-b border-[#24344f] bg-[#101a2e] px-3 py-2 sm:px-4"
+          className="flex flex-wrap items-center gap-2 border-b border-[#24344f] bg-[#101a2e] px-4 py-2.5"
         >
           <button
             type="button"
@@ -445,7 +498,7 @@ export function NPCModal({
               event.currentTarget.blur();
               setActiveTab('dialogue');
             }}
-            className={`cursor-pointer border px-3 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+            className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
               activeTab === 'dialogue'
                 ? 'border-[#f2b749] bg-[#1c2f4d] text-[#fef08a]'
                 : 'border-[#253652] bg-[#111b2e] text-[#9fb2cf] hover:text-white'
@@ -461,7 +514,7 @@ export function NPCModal({
               event.currentTarget.blur();
               setActiveTab('shop');
             }}
-            className={`cursor-pointer border px-3 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+            className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
               activeTab === 'shop'
                 ? 'border-[#f2b749] bg-[#1c2f4d] text-[#fef08a]'
                 : 'border-[#253652] bg-[#111b2e] text-[#9fb2cf] hover:text-white'
@@ -478,7 +531,7 @@ export function NPCModal({
                 event.currentTarget.blur();
                 setActiveTab('reforge');
               }}
-              className={`cursor-pointer border px-3 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                 activeTab === 'reforge'
                   ? 'border-[#f59e0b] bg-[#362009] text-[#fde68a]'
                   : 'border-[#5a3b18] bg-[#1a130b] text-[#fdba74] hover:border-[#f59e0b] hover:text-white'
@@ -495,80 +548,197 @@ export function NPCModal({
               event.currentTarget.blur();
               setActiveTab('housing');
             }}
-            className={`cursor-pointer border px-3 py-1 text-xs font-bold whitespace-nowrap transition-colors ${
+            className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
               activeTab === 'housing'
                 ? 'border-[#f2b749] bg-[#1c2f4d] text-[#fef08a]'
                 : 'border-[#253652] bg-[#111b2e] text-[#9fb2cf] hover:text-white'
             }`}
           >
-            Konut &amp; Yerleşim ({npcs.houses.length})
+            Konutlar ({npcs.houses.length})
           </button>
         </nav>
 
         {/* Scrollable Tab Body */}
-        <div className="rpg-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4">
+        <div className="rpg-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5">
           {activeTab === 'dialogue' && selectedNpc && (
-            <div className="space-y-3">
-              {/* Role & Dialogue Box */}
-              <section className="rpg-subpanel p-3.5">
+            <div className="space-y-4">
+              {/* Prominent NPC Dialogue Card */}
+              <section className="rpg-subpanel p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3
-                      className="text-sm font-extrabold"
+                      className="text-base font-extrabold"
                       style={{ color: selectedNpc.accentHex }}
                     >
                       {selectedNpc.name}
                     </h3>
-                    <span className="border border-[#364b6e] bg-[#17253e] px-2 py-0.5 text-[10px] font-semibold text-[#cbd5e1]">
+                    <span className="rounded border border-[#364b6e] bg-[#17253e] px-2.5 py-0.5 text-xs font-semibold text-[#cbd5e1]">
                       {selectedNpc.roleTitle}
                     </span>
                   </div>
-                  <span className="font-mono text-[10px] text-[#8da3c4]">
+                  <span className="font-mono text-xs text-[#8da3c4]">
                     {selectedNpc.isTemporaryVisitor
                       ? `Kervan (${selectedNpc.homeTileX ?? '?'}, ${selectedNpc.homeTileY ?? '?'})`
                       : selectedNpc.housed && selectedNpc.houseRoomId
                         ? `Konut: ${selectedNpc.houseRoomId}`
-                        : 'Atanmış evi yok'}
+                        : 'Ev atanmadı'}
                   </span>
                 </div>
 
-                <div className="mt-2.5 border-l-2 border-[#f2b749] bg-[#0a1220] px-3 py-2.5">
+                <div className="mt-3 rounded-md border-l-2 border-[#f2b749] bg-[#0a1220] px-4 py-3">
                   <p
                     data-testid="npc-dialogue-text"
-                    className="text-xs sm:text-sm leading-relaxed text-[#f1f5f9]"
+                    className="text-sm leading-relaxed text-[#f1f5f9]"
                   >
                     “{selectedNpc.dialogue}”
                   </p>
                 </div>
               </section>
 
-              {/* Arrival Condition */}
-              <section className="rpg-subpanel p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold tracking-wider text-[#cbd5e1] uppercase">
-                    Yerleşme Koşulu
-                  </span>
-                  <span
-                    className={`font-mono text-[10.5px] font-bold ${
-                      selectedNpc.eligible ? 'text-[#6ee7b7]' : 'text-[#fbbf24]'
-                    }`}
-                  >
-                    {selectedNpc.eligible ? 'Karşılandı ✓' : 'Bekleniyor'}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-[#9fb2cf]">{selectedNpc.arrivalHint}</p>
-              </section>
+              {/* Balanced Two-Column Grid: Housing Checklist & Services/Shop Actions */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {/* Housing & Arrival Checklist Card */}
+                <section className="rpg-subpanel flex flex-col justify-between gap-3 p-4">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-extrabold tracking-wider text-[#fde68a] uppercase">
+                        Yerleşim &amp; Konut Gereksinimleri
+                      </h4>
+                      <span
+                        className={`font-mono text-xs font-bold ${
+                          selectedNpc.eligible ? 'text-[#6ee7b7]' : 'text-[#fbbf24]'
+                        }`}
+                      >
+                        {selectedNpc.eligible ? '✓ Hazır' : 'Bekleniyor'}
+                      </span>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-[#cbd5e1]">
+                      {selectedNpc.arrivalHint}
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      {[
+                        { label: 'Kapalı Duvar', ok: npcs.lastHousingCheck?.hasWalls ?? selectedNpc.housed },
+                        { label: 'Ahşap Kapı', ok: npcs.lastHousingCheck?.hasDoor ?? selectedNpc.housed },
+                        { label: 'Işık Kaynağı', ok: npcs.lastHousingCheck?.hasLight ?? selectedNpc.housed },
+                        { label: 'Masa & Sandalye', ok: (npcs.lastHousingCheck?.hasTable && npcs.lastHousingCheck?.hasChair) || selectedNpc.housed },
+                      ].map((req) => (
+                        <div
+                          key={req.label}
+                          className={`flex items-center gap-1.5 rounded border px-2 py-1 font-semibold ${
+                            req.ok
+                              ? 'border-[#10b981]/50 bg-[#0b231c] text-[#86efac]'
+                              : 'border-[#2b3f63] bg-[#0a1324] text-[#9fb2cf]'
+                          }`}
+                        >
+                          <span>{req.ok ? '✓' : '○'}</span>
+                          <span className="truncate">{req.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={handleCheckCurrentHouse}
+                      className="rpg-btn-emerald flex-1 cursor-pointer px-3 py-2 text-xs font-bold whitespace-nowrap"
+                    >
+                      🏠 Odayı Kontrol Et
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={(event) => {
+                        event.currentTarget.blur();
+                        setActiveTab('housing');
+                      }}
+                      className="rpg-btn flex-1 cursor-pointer px-3 py-2 text-xs font-bold whitespace-nowrap"
+                    >
+                      Konutları Yönet
+                    </button>
+                  </div>
+                </section>
+
+                {/* Services & Shop Actions Card */}
+                <section className="rpg-subpanel flex flex-col justify-between gap-3 p-4">
+                  <div className="space-y-2.5">
+                    <h4 className="text-xs font-extrabold tracking-wider text-[#7dd3fc] uppercase">
+                      Hizmetler &amp; İşlemler
+                    </h4>
+                    <p className="text-xs leading-relaxed text-[#9fb2cf]">
+                      {SETTLEMENT_TIER_NEXT_HINTS[npcs.settlementTier]}
+                    </p>
+
+                    <div className="grid grid-cols-1 gap-2 pt-1">
+                      {selectedNpc.hasShop && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={(event) => {
+                            event.currentTarget.blur();
+                            setActiveTab('shop');
+                          }}
+                          className="rpg-btn-emerald w-full cursor-pointer px-4 py-2.5 text-xs font-extrabold"
+                        >
+                          🛒 Dükkânı Aç (Al / Sat)
+                        </button>
+                      )}
+                      {selectedNpc.id === 'guide' && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          data-testid="npc-guide-open-codex"
+                          onClick={(event) => {
+                            event.currentTarget.blur();
+                            eventBus.emit('UI_COMMAND', { type: 'CODEX_OPEN', tab: 'inspect' });
+                          }}
+                          className="w-full cursor-pointer rounded-md border border-[#c084fc] bg-[#2e1052] px-4 py-2.5 text-xs font-extrabold text-[#f5d0fe] hover:border-[#e879f9] hover:bg-[#431875] hover:text-white"
+                        >
+                          📖 Rehber&apos;e Malzeme Sor (Kodeks)
+                        </button>
+                      )}
+                      {isBlacksmithSelected && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          data-testid="npc-dialogue-open-reforge"
+                          onClick={(event) => {
+                            event.currentTarget.blur();
+                            setActiveTab('reforge');
+                          }}
+                          className="rpg-btn-gold w-full cursor-pointer px-4 py-2.5 text-xs font-extrabold"
+                        >
+                          🔨 Ekipman Yeniden Döv
+                        </button>
+                      )}
+                      {!selectedNpc.hasShop && selectedNpc.id !== 'guide' && !isBlacksmithSelected && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          onClick={(event) => handleSelectNpc('merchant', event)}
+                          className="rpg-btn-gold w-full cursor-pointer px-4 py-2.5 text-xs font-extrabold"
+                        >
+                          🛒 Tüccar Mira&apos;ya Geç
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              </div>
 
               {/* Special NPC Recipe Teaching */}
               {selectedNpc.teachesRecipeIds.length > 0 && (
-                <section className="border border-[#c2410c]/80 bg-[#24130b] p-3.5">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <h4 className="text-xs font-bold tracking-wide text-[#fdba74]">
+                <section className="rounded-lg border border-[#c2410c]/80 bg-[#24130b] p-4">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold tracking-wide text-[#fdba74]">
                       {selectedNpc.id === 'alchemist'
-                        ? 'Simya İksir Eğitimi (Özel NPC Tarifi)'
-                        : 'Usta Demircilik Eğitimi (Özel NPC Tarifi)'}
+                        ? 'Simya İksir Eğitimi (Özel Tarif)'
+                        : 'Usta Demircilik Eğitimi (Özel Tarif)'}
                     </h4>
-                    <span className="font-mono text-[10px] text-[#fed7aa]">Ücretsiz Öğretim</span>
+                    <span className="font-mono text-xs text-[#fed7aa]">Ücretsiz</span>
                   </div>
                   <div className="space-y-2">
                     {selectedNpc.teachesRecipeIds.map((recipeId) => {
@@ -578,13 +748,13 @@ export function NPCModal({
                       return (
                         <div
                           key={recipeId}
-                          className="flex flex-wrap items-center justify-between gap-2 border border-[#4a2614] bg-[#180d08] px-3 py-2"
+                          className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-[#4a2614] bg-[#180d08] px-3 py-2.5"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-[#fef08a]">
+                            <div className="text-xs font-extrabold text-[#fef08a]">
                               {outputDef?.name ?? recipeId}
                             </div>
-                            <div className="text-[11px] text-[#d6b69d]">
+                            <div className="mt-0.5 text-xs text-[#d6b69d]">
                               {outputDef?.description ??
                                 'Demir Örs istasyonunda üretilebilen özel aksesuar tarifi.'}
                             </div>
@@ -597,13 +767,13 @@ export function NPCModal({
                             onClick={(event) =>
                               handleLearnRecipe(selectedNpc.id, recipeId, event)
                             }
-                            className={`shrink-0 border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                            className={`shrink-0 rounded-md border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                               learned
                                 ? 'cursor-default border-[#166534] bg-[#0f291c] text-[#86efac]'
                                 : 'cursor-pointer border-[#f2b749] bg-[#9a3412] text-white hover:bg-[#c2410c]'
                             }`}
                           >
-                            {learned ? 'Öğrenildi ✓' : 'Özel Tarif Öğren'}
+                            {learned ? 'Öğrenildi ✓' : 'Tarifi Öğren'}
                           </button>
                         </div>
                       );
@@ -611,73 +781,17 @@ export function NPCModal({
                   </div>
                 </section>
               )}
-
-              {/* Quick Navigation Actions */}
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedNpc.hasShop && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    onClick={(event) => {
-                      event.currentTarget.blur();
-                      setActiveTab('shop');
-                    }}
-                    className="rpg-btn-emerald cursor-pointer px-4 py-2 text-xs font-bold"
-                  >
-                    Dükkânı Aç
-                  </button>
-                )}
-                {selectedNpc.id === 'guide' && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    data-testid="npc-guide-open-codex"
-                    onClick={(event) => {
-                      event.currentTarget.blur();
-                      eventBus.emit('UI_COMMAND', { type: 'CODEX_OPEN', tab: 'inspect' });
-                    }}
-                    className="cursor-pointer border border-[#c084fc] bg-[#2e1052] px-4 py-2 text-xs font-bold text-[#f5d0fe] hover:border-[#e879f9] hover:bg-[#431875] hover:text-white"
-                  >
-                    📖 Rehber&apos;e Malzeme Sor (Kodeks)
-                  </button>
-                )}
-                {isBlacksmithSelected && (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    data-testid="npc-dialogue-open-reforge"
-                    onClick={(event) => {
-                      event.currentTarget.blur();
-                      setActiveTab('reforge');
-                    }}
-                    className="rpg-btn-gold cursor-pointer px-4 py-2 text-xs font-bold"
-                  >
-                    🔨 Ekipman Yeniden Döv
-                  </button>
-                )}
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(event) => {
-                    event.currentTarget.blur();
-                    setActiveTab('housing');
-                  }}
-                  className="rpg-btn cursor-pointer px-4 py-2 text-xs font-semibold"
-                >
-                  Konut &amp; Yerleşim Yönetimi
-                </button>
-              </div>
             </div>
           )}
 
           {activeTab === 'shop' && selectedNpc && (
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {!selectedNpc.hasShop ? (
                 <div className="rpg-subpanel p-5 text-center">
-                  <p className="text-sm font-semibold text-[#e7eef8]">
+                  <p className="text-sm font-bold text-[#e7eef8]">
                     {selectedNpc.name} bir dükkân işletmiyor.
                   </p>
-                  <p className="mt-1 text-xs text-[#9fb2cf]">
+                  <p className="mt-1.5 text-xs text-[#9fb2cf]">
                     Alım-satım yapmak için Mira (Tüccar) veya Borin (Demirci) karakterini seç.
                   </p>
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -685,7 +799,7 @@ export function NPCModal({
                       type="button"
                       tabIndex={-1}
                       onClick={(event) => handleSelectNpc('merchant', event)}
-                      className="rpg-btn-gold cursor-pointer px-3 py-1.5 text-xs font-bold"
+                      className="rpg-btn-gold cursor-pointer px-3.5 py-2 text-xs font-bold"
                     >
                       Mira · Tüccar&apos;a Geç
                     </button>
@@ -693,7 +807,7 @@ export function NPCModal({
                       type="button"
                       tabIndex={-1}
                       onClick={(event) => handleSelectNpc('blacksmith', event)}
-                      className="rpg-btn cursor-pointer px-3 py-1.5 text-xs font-bold text-[#fdba74]"
+                      className="rpg-btn cursor-pointer px-3.5 py-2 text-xs font-bold text-[#fdba74]"
                     >
                       Borin · Demirci&apos;ye Geç
                     </button>
@@ -701,31 +815,31 @@ export function NPCModal({
                 </div>
               ) : (
                 <>
-                  <div className="rpg-subpanel flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                    <div>
+                  <div className="rpg-subpanel flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className="font-bold"
+                        className="font-extrabold"
                         style={{ color: selectedNpc.accentHex }}
                       >
                         {selectedNpc.name} Dükkânı
                       </span>
-                      <span className="ml-2 text-[11px] text-[#9fb2cf]">
-                        Uzmanlık %55 · Diğerleri %40 geri alım
+                      <span className="text-[#9fb2cf]">
+                        · Geri alım %55 / %40
                       </span>
                     </div>
                     <span
                       data-testid="shop-restock-day"
-                      className="font-mono text-[11px] text-[#7dd3fc]"
+                      className="font-mono text-xs text-[#7dd3fc]"
                     >
-                      Son Yenileme: {npcs.lastRestockDay}. Gün
+                      Yenileme: {npcs.lastRestockDay}. Gün
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                     {/* Buy Column */}
                     <section className="rpg-subpanel flex flex-col overflow-hidden">
-                      <div className="border-b border-[#22324d] bg-[#111c32] px-3 py-2 text-xs font-bold text-[#fde68a]">
-                        Satın Al (Dükkân Stokları)
+                      <div className="border-b border-[#22324d] bg-[#111c32] px-3.5 py-2.5 text-xs font-extrabold text-[#fde68a]">
+                        Satın Al
                       </div>
                       <div className="divide-y divide-[#1a2740]">
                         {selectedNpc.shopStock.map((entry) => {
@@ -750,10 +864,10 @@ export function NPCModal({
                               data-testid={`shop-offer-${entry.itemId}`}
                               data-remaining={entry.remainingStock}
                               data-price={entry.priceCopper}
-                              className="flex items-center justify-between gap-2 px-2.5 py-2"
+                              className="flex items-center justify-between gap-2 px-3 py-2.5"
                             >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <div className="rpg-slot flex h-8 w-8 shrink-0 items-center justify-center">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <div className="rpg-slot flex h-9 w-9 shrink-0 items-center justify-center">
                                   {iconUrl && (
                                     <img
                                       src={iconUrl}
@@ -761,6 +875,12 @@ export function NPCModal({
                                       width={24}
                                       height={24}
                                       draggable={false}
+                                      onError={(e) =>
+                                        assetRegistry.handleIconImgError(
+                                          itemDef.iconKey,
+                                          e.currentTarget
+                                        )
+                                      }
                                       className="pixel-icon h-6 w-6 object-contain"
                                     />
                                   )}
@@ -768,19 +888,19 @@ export function NPCModal({
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
                                     <span
-                                      className="truncate text-xs font-semibold"
+                                      className="truncate text-xs font-bold"
                                       style={{ color: getRarityColor(itemDef.baseRarity) }}
                                     >
                                       {itemDef.name}
                                     </span>
                                     {entry.isHappinessBonus && (
-                                      <span className="shrink-0 border border-[#34d399]/70 bg-[#0d2c24] px-1 py-0.2 font-mono text-[8.5px] font-bold text-[#6ee7b7]">
-                                        ⭐ Çok Mutlu
+                                      <span className="shrink-0 rounded border border-[#34d399]/70 bg-[#0d2c24] px-1.5 font-mono text-xs font-bold text-[#6ee7b7]">
+                                        ⭐
                                       </span>
                                     )}
                                   </div>
                                   {entry.unlocked ? (
-                                    <div className="font-mono text-[10px] tabular-nums text-[#9fb2cf]">
+                                    <div className="font-mono text-xs tabular-nums text-[#9fb2cf]">
                                       {entry.basePriceCopper !== undefined &&
                                       entry.basePriceCopper !== entry.priceCopper ? (
                                         <>
@@ -800,7 +920,7 @@ export function NPCModal({
                                       ) : (
                                         formatCopperCoins(entry.priceCopper)
                                       )}{' '}
-                                      · Stok:{' '}
+                                      ·{' '}
                                       <span
                                         className={
                                           entry.remainingStock > 0
@@ -812,14 +932,14 @@ export function NPCModal({
                                       </span>
                                     </div>
                                   ) : (
-                                    <div className="text-[10px] text-[#fca5a5]">
+                                    <div className="text-xs text-[#fca5a5]">
                                       Kilitli · {entry.unlockHint}
                                     </div>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="flex shrink-0 items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-1.5">
                                 <button
                                   type="button"
                                   tabIndex={-1}
@@ -828,7 +948,7 @@ export function NPCModal({
                                   onClick={(event) =>
                                     handleBuyItem(selectedNpc.id, entry.itemId, 1, event)
                                   }
-                                  className={`border px-2 py-1 font-mono text-[10.5px] font-bold whitespace-nowrap ${
+                                  className={`rounded border px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap ${
                                     canBuy1
                                       ? 'cursor-pointer border-[#2c7a6e] bg-[#133336] text-[#a7f3d0] hover:border-[#34d399]'
                                       : 'cursor-not-allowed border-[#24324a] bg-[#111929] text-[#5e7191]'
@@ -845,7 +965,7 @@ export function NPCModal({
                                     onClick={(event) =>
                                       handleBuyItem(selectedNpc.id, entry.itemId, 5, event)
                                     }
-                                    className={`border px-2 py-1 font-mono text-[10.5px] font-bold whitespace-nowrap ${
+                                    className={`rounded border px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap ${
                                       canBuy5
                                         ? 'cursor-pointer border-[#ca8a04] bg-[#2a210c] text-[#fde68a] hover:border-[#facc15]'
                                         : 'cursor-not-allowed border-[#24324a] bg-[#111929] text-[#5e7191]'
@@ -863,11 +983,11 @@ export function NPCModal({
 
                     {/* Sell Column */}
                     <section className="rpg-subpanel flex flex-col overflow-hidden">
-                      <div className="border-b border-[#22324d] bg-[#111c32] px-3 py-2 text-xs font-bold text-[#7dd3fc]">
-                        Eşya Sat (Envanter · {sellableSlots.length} Dolu Yuva)
+                      <div className="border-b border-[#22324d] bg-[#111c32] px-3.5 py-2.5 text-xs font-extrabold text-[#7dd3fc]">
+                        Eşya Sat ({sellableSlots.length})
                       </div>
                       {sellableSlots.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-[#8da3c4]">
+                        <div className="p-5 text-center text-xs text-[#8da3c4]">
                           Envanterinde satılabilecek eşya bulunmuyor.
                         </div>
                       ) : (
@@ -891,10 +1011,10 @@ export function NPCModal({
                                 key={`${container}-${slotIndex}`}
                                 data-testid={`shop-sell-row-${slot.itemId}`}
                                 data-buyback={unitBuyback}
-                                className="flex items-center justify-between gap-2 px-2.5 py-2"
+                                className="flex items-center justify-between gap-2 px-3 py-2.5"
                               >
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <div className="rpg-slot flex h-8 w-8 shrink-0 items-center justify-center">
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <div className="rpg-slot flex h-9 w-9 shrink-0 items-center justify-center">
                                     {iconUrl && (
                                       <img
                                         src={iconUrl}
@@ -902,28 +1022,34 @@ export function NPCModal({
                                         width={24}
                                         height={24}
                                         draggable={false}
+                                        onError={(e) =>
+                                          assetRegistry.handleIconImgError(
+                                            itemDef.iconKey,
+                                            e.currentTarget
+                                          )
+                                        }
                                         className="pixel-icon h-6 w-6 object-contain"
                                       />
                                     )}
                                   </div>
                                   <div className="min-w-0">
                                     <div
-                                      className="truncate text-xs font-semibold"
+                                      className="truncate text-xs font-bold"
                                       style={{ color: getRarityColor(slot.rarity) }}
                                     >
                                       {itemDef.name}{' '}
                                       {slot.count > 1 && (
-                                        <span className="font-mono text-[10.5px] text-[#9fb2cf]">
+                                        <span className="font-mono text-xs text-[#9fb2cf]">
                                           ×{slot.count}
                                         </span>
                                       )}
                                     </div>
                                     {sellCheck.allowed ? (
-                                      <div className="font-mono text-[10px] tabular-nums text-[#86efac]">
-                                        Birim: +{formatCopperCoins(unitBuyback)}
+                                      <div className="font-mono text-xs tabular-nums text-[#86efac]">
+                                        +{formatCopperCoins(unitBuyback)}
                                       </div>
                                     ) : (
-                                      <div className="text-[10px] text-[#fca5a5]">
+                                      <div className="text-xs text-[#fca5a5]">
                                         {sellCheck.reason}
                                       </div>
                                     )}
@@ -931,7 +1057,7 @@ export function NPCModal({
                                 </div>
 
                                 {sellCheck.allowed ? (
-                                  <div className="flex shrink-0 items-center gap-1">
+                                  <div className="flex shrink-0 items-center gap-1.5">
                                     <button
                                       type="button"
                                       tabIndex={-1}
@@ -945,7 +1071,7 @@ export function NPCModal({
                                           event
                                         )
                                       }
-                                      className="cursor-pointer border border-[#0284c7] bg-[#0e263d] px-2 py-1 font-mono text-[10.5px] font-bold whitespace-nowrap text-[#bae6fd] hover:border-[#38bdf8]"
+                                      className="cursor-pointer rounded border border-[#0284c7] bg-[#0e263d] px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap text-[#bae6fd] hover:border-[#38bdf8]"
                                     >
                                       1 Sat
                                     </button>
@@ -963,7 +1089,7 @@ export function NPCModal({
                                             event
                                           )
                                         }
-                                        className="cursor-pointer border border-[#b45309] bg-[#2a1c10] px-2 py-1 font-mono text-[10.5px] font-bold whitespace-nowrap text-[#fde68a] hover:border-[#f59e0b]"
+                                        className="cursor-pointer rounded border border-[#b45309] bg-[#2a1c10] px-2.5 py-1 font-mono text-xs font-bold whitespace-nowrap text-[#fde68a] hover:border-[#f59e0b]"
                                       >
                                         Tümü
                                       </button>
@@ -972,7 +1098,7 @@ export function NPCModal({
                                 ) : (
                                   <span
                                     data-testid={`shop-sell-locked-${slot.itemId}`}
-                                    className="shrink-0 border border-[#7f1d1d] bg-[#2a1215] px-2 py-1 font-mono text-[10px] font-bold text-[#fca5a5]"
+                                    className="shrink-0 rounded border border-[#7f1d1d] bg-[#2a1215] px-2.5 py-1 font-mono text-xs font-bold text-[#fca5a5]"
                                   >
                                     Satılamaz
                                   </span>
@@ -990,16 +1116,14 @@ export function NPCModal({
           )}
 
           {activeTab === 'housing' && (
-            <div className="space-y-3">
-              <section className="rpg-subpanel flex flex-wrap items-center justify-between gap-3 p-3.5">
+            <div className="space-y-4">
+              <section className="rpg-subpanel flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-bold text-[#fde68a]">
-                    Yerleşim Seviyesi: {npcs.settlementTierLabel} ({npcs.housedCount}/
-                    {npcs.totalNpcCount} NPC)
+                  <div className="text-sm font-extrabold text-[#fde68a]">
+                    {npcs.settlementTierLabel} ({npcs.housedCount}/{npcs.totalNpcCount} NPC)
                   </div>
-                  <p className="mt-0.5 text-[11px] text-[#9fb2cf]">
-                    {SETTLEMENT_TIER_NEXT_HINTS[npcs.settlementTier]} · Yerleşik evlerin 14 karo
-                    çevresi düşman doğmasına karşı güvendedir.
+                  <p className="mt-1 text-xs text-[#9fb2cf]">
+                    {SETTLEMENT_TIER_NEXT_HINTS[npcs.settlementTier]}
                   </p>
                 </div>
                 <button
@@ -1007,7 +1131,7 @@ export function NPCModal({
                   tabIndex={-1}
                   data-testid="housing-check-btn"
                   onClick={handleCheckCurrentHouse}
-                  className="rpg-btn-emerald cursor-pointer px-3.5 py-2 text-xs font-bold whitespace-nowrap"
+                  className="rpg-btn-emerald cursor-pointer px-4 py-2 text-xs font-extrabold whitespace-nowrap"
                 >
                   Bulunduğum Odayı Kontrol Et
                 </button>
@@ -1017,19 +1141,19 @@ export function NPCModal({
                 <section
                   data-testid="housing-check-result"
                   data-valid={npcs.lastHousingCheck.valid ? 'true' : 'false'}
-                  className={`border p-3.5 ${
+                  className={`rounded-lg border p-4 ${
                     npcs.lastHousingCheck.valid
                       ? 'border-[#16a34a] bg-[#0e261a]'
                       : 'border-[#b45309] bg-[#2a1a0c]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-xs font-bold text-[#f8fafc]">
+                    <div className="text-xs font-extrabold text-[#f8fafc]">
                       {npcs.lastHousingCheck.valid
                         ? `✓ Geçerli Konut (${npcs.lastHousingCheck.area} karo · #${npcs.lastHousingCheck.roomId})`
                         : `✗ Konut Uygun Değil (${npcs.lastHousingCheck.area} karo)`}
                     </div>
-                    <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                    <div className="flex flex-wrap gap-2 font-mono text-xs">
                       <span
                         className={
                           npcs.lastHousingCheck.hasWalls ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'
@@ -1069,7 +1193,7 @@ export function NPCModal({
                   </div>
 
                   {npcs.lastHousingCheck.missingReasons.length > 0 && (
-                    <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-[#fde68a]">
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-[#fde68a]">
                       {npcs.lastHousingCheck.missingReasons.map((reason, idx) => (
                         <li key={idx}>{reason}</li>
                       ))}
@@ -1078,15 +1202,15 @@ export function NPCModal({
                 </section>
               )}
 
-              <section className="space-y-2">
-                <div className="text-[11px] font-bold tracking-wider text-[#9fb2cf] uppercase">
+              <section className="space-y-2.5">
+                <div className="text-xs font-extrabold tracking-wider text-[#9fb2cf] uppercase">
                   Doğrulanmış Konutlar ({npcs.houses.length})
                 </div>
                 {npcs.houses.length === 0 ? (
-                  <div className="rpg-subpanel p-4 text-xs text-[#9fb2cf]">
-                    Henüz doğrulanmış bir ev yok. 20–300 karoluk kapalı bir oda yap (arka plan
-                    duvarı, Ahşap Kapı, Meşale, Ahşap Masa, Ahşap Sandalye) ve içinde durup
-                    &ldquo;Bulunduğum Odayı Kontrol Et&rdquo; düğmesine bas.
+                  <div className="rpg-subpanel p-4 text-xs leading-relaxed text-[#9fb2cf]">
+                    Henüz doğrulanmış ev yok. 20–300 karoluk kapalı bir oda yap (duvar, Ahşap
+                    Kapı, Meşale, Masa, Sandalye) ve içinde durup &ldquo;Bulunduğum Odayı Kontrol
+                    Et&rdquo; düğmesine bas.
                   </div>
                 ) : (
                   npcs.houses.map((house, index) => {
@@ -1098,16 +1222,16 @@ export function NPCModal({
                       <div
                         key={house.roomId}
                         data-testid={`housing-room-${house.roomId}`}
-                        className="rpg-subpanel flex flex-wrap items-center justify-between gap-3 p-3"
+                        className="rpg-subpanel flex flex-wrap items-center justify-between gap-3 p-3.5"
                       >
                         <div>
-                          <div className="text-xs font-bold text-[#f8fafc]">
+                          <div className="text-xs font-extrabold text-[#f8fafc]">
                             Konut #{index + 1}{' '}
-                            <span className="font-mono text-[10.5px] font-normal text-[#8da3c4]">
+                            <span className="font-mono text-xs font-normal text-[#8da3c4]">
                               ({house.area} karo · {house.homeTileX}, {house.homeTileY})
                             </span>
                           </div>
-                          <div className="mt-0.5 text-[11px] text-[#9fb2cf]">
+                          <div className="mt-1 text-xs text-[#9fb2cf]">
                             Sakin:{' '}
                             {occupant ? (
                               <>
@@ -1119,7 +1243,7 @@ export function NPCModal({
                                 </span>
                                 {occupant.happiness && (
                                   <span
-                                    className="ml-2 font-mono text-[10px] font-bold"
+                                    className="ml-2 font-mono text-xs font-bold"
                                     style={{
                                       color: getHappinessTierColorHex(occupant.happiness.tier),
                                     }}
@@ -1130,14 +1254,9 @@ export function NPCModal({
                                 )}
                               </>
                             ) : (
-                              <span className="text-[#fde68a]">Boş (Atama Bekliyor)</span>
+                              <span className="text-[#fde68a]">Boş</span>
                             )}
                           </div>
-                          {occupant?.happiness && (
-                            <div className="mt-0.5 text-[10px] text-[#8da3c4]">
-                              {occupant.happiness.reasonSummary}
-                            </div>
-                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1158,7 +1277,7 @@ export function NPCModal({
                                       : handleAssignNpc(npc.id, house.roomId, event)
                                   }
                                   title={npc.eligible ? npc.name : npc.arrivalHint}
-                                  className={`border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                                  className={`rounded-md border px-2.5 py-1 text-xs font-bold whitespace-nowrap ${
                                     isAssignedHere
                                       ? 'cursor-pointer border-[#16a34a] bg-[#0f2b1d] text-[#86efac]'
                                       : npc.eligible
@@ -1167,7 +1286,7 @@ export function NPCModal({
                                   }`}
                                 >
                                   {isAssignedHere
-                                    ? `${npc.name.split(' · ')[0]} ✓ (Çıkar)`
+                                    ? `${npc.name.split(' · ')[0]} ✓`
                                     : `${npc.name.split(' · ')[0]} Ata`}
                                 </button>
                               );
@@ -1180,11 +1299,12 @@ export function NPCModal({
               </section>
             </div>
           )}
+
           {activeTab === 'reforge' && (
-            <div data-testid="npc-reforge-panel" className="space-y-3">
+            <div data-testid="npc-reforge-panel" className="space-y-3.5">
               {!isBlacksmithSelected ? (
                 <div className="rpg-subpanel p-5 text-center">
-                  <p className="text-sm font-semibold text-[#e7eef8]">
+                  <p className="text-sm font-bold text-[#e7eef8]">
                     Ekipman Yeniden Dövme yalnızca Borin (Demirci) tarafından yapılır.
                   </p>
                   <button
@@ -1199,40 +1319,35 @@ export function NPCModal({
               ) : (
                 <>
                   {/* Blacksmithing Mastery Banner */}
-                  <div className="flex items-center justify-between gap-2 border border-[#f59e0b]/55 bg-[#20160a] px-3 py-1.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#f59e0b]/55 bg-[#20160a] px-3.5 py-2.5 text-xs">
                     <div className="min-w-0">
                       <div className="truncate font-extrabold text-[#fde68a]">
-                        ⚒ Demirci Borin — Ekipman Yeniden Dövme (Reforge)
+                        ⚒ Demirci Borin — Yeniden Dövme
                       </div>
-                      <div className="text-[10.5px] leading-snug text-[#d6b69d]">
-                        Kaliteyi yeniden belirler (0–4 Soket). +Yükseltme, Efsun ve takılı mücevherler daima korunur!
+                      <div className="mt-0.5 text-xs text-[#d6b69d]">
+                        +Yükseltme, Efsun ve takılı mücevherler korunur.
                       </div>
                     </div>
                     <div
                       data-testid="npc-blacksmithing-mastery"
-                      className="shrink-0 border border-[#f59e0b]/70 bg-[#140d06] px-2.5 py-1 text-right font-mono text-[10.5px]"
+                      className="shrink-0 rounded-md border border-[#f59e0b]/70 bg-[#140d06] px-2.5 py-1 text-right font-mono text-xs"
                     >
                       <div className="font-extrabold text-[#fbbf24]">
                         Demircilik Sv.{blacksmithLevel}
                       </div>
-                      {blacksmithMastery && (
-                        <div className="text-[9.5px] text-[#cbd5e1]">
-                          XP {blacksmithMastery.xp}/{blacksmithMastery.xpToNextLevel}
-                        </div>
-                      )}
                     </div>
                   </div>
 
                   {reforgeableItems.length === 0 ? (
                     <div className="rpg-subpanel p-5 text-center text-xs text-[#9fb2cf]">
-                      Envanterinde veya üzerinde yeniden dövülebilecek silah, kazma, balta, zırh veya aksesuar bulunmuyor.
+                      Yeniden dövülebilecek silah, alet, zırh veya aksesuar bulunmuyor.
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[240px_1fr]">
+                    <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[248px_1fr]">
                       {/* Equipment Selector List */}
-                      <div className="rpg-subpanel flex max-h-[340px] flex-col gap-1.5 overflow-y-auto p-2">
-                        <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-[#9cb3d4]">
-                          Dövülebilir Ekipman ({reforgeableItems.length})
+                      <div className="rpg-subpanel flex max-h-[360px] flex-col gap-1.5 overflow-y-auto p-2.5">
+                        <div className="px-1 text-xs font-bold text-[#9cb3d4]">
+                          Ekipmanlar ({reforgeableItems.length})
                         </div>
                         {reforgeableItems.map((entry) => {
                           const key = reforgeRefKey(entry.ref);
@@ -1254,7 +1369,7 @@ export function NPCModal({
                                 event.currentTarget.blur();
                                 setSelectedReforgeKey(key);
                               }}
-                              className={`flex cursor-pointer items-center gap-2 border p-1.5 text-left transition-colors ${
+                              className={`flex cursor-pointer items-center gap-2 rounded-md border p-2 text-left transition-colors ${
                                 isSelected
                                   ? 'border-[#f59e0b] bg-[#241b0f]'
                                   : 'border-[#253652] bg-[#0c1424] hover:border-[#526c96]'
@@ -1268,13 +1383,13 @@ export function NPCModal({
                               />
                               <div className="min-w-0 flex-1">
                                 <div
-                                  className="truncate text-[11px] font-extrabold"
+                                  className="truncate text-xs font-extrabold"
                                   style={{ color: getRarityColor(effRarity) }}
                                 >
                                   {entry.item.name}
                                   {entry.slot.upgradeLevel > 0 ? ` +${entry.slot.upgradeLevel}` : ''}
                                 </div>
-                                <div className="mt-0.5 flex items-center justify-between text-[9.5px] text-[#8da3c4]">
+                                <div className="mt-0.5 flex items-center justify-between text-xs text-[#8da3c4]">
                                   <span className="truncate">{entry.locationLabel}</span>
                                   {socketable ? (
                                     <span className="font-mono text-[#7dd3fc]">
@@ -1334,10 +1449,10 @@ export function NPCModal({
                         const canReforge = hasCopper && hasIngot;
 
                         return (
-                          <div className="rpg-subpanel flex flex-col gap-3 p-3">
+                          <div className="rpg-subpanel flex flex-col gap-3 p-3.5">
                             {/* Current Item Summary */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 border border-[#2f456b] bg-[#0a1324] p-2.5">
-                              <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-[#2f456b] bg-[#0a1324] p-3">
+                              <div className="flex min-w-0 items-center gap-3">
                                 <ItemSlotCard slot={selSlot} size="lg" active nonInteractive />
                                 <div className="min-w-0">
                                   <div
@@ -1350,18 +1465,18 @@ export function NPCModal({
                                   </div>
                                   <div
                                     data-testid="reforge-selected-quality"
-                                    className="mt-0.5 text-[11px] font-bold"
+                                    className="mt-0.5 text-xs font-bold"
                                     style={{ color: getRarityColor(effRarity) }}
                                   >
                                     ✦ {getEquipmentQualityBadgeText(effRarity, selItem, selSlot)}
                                   </div>
-                                  <div className="mt-1 flex flex-wrap gap-1.5 font-mono text-[10px] text-[#cbd5e1]">
-                                    {scaled.baseDamage > 0 && <span>⚔ Hasar: {scaled.baseDamage}</span>}
-                                    {scaled.pickaxePower > 0 && <span>⛏ Kazma: %{scaled.pickaxePower}</span>}
-                                    {scaled.axePower > 0 && <span>🪓 Balta: {scaled.axePower}</span>}
-                                    {scaled.defense > 0 && <span>🛡 Savunma: +{scaled.defense}</span>}
-                                    {scaled.maxHealth > 0 && <span>❤ Can: +{scaled.maxHealth}</span>}
-                                    {scaled.maxMana > 0 && <span>✦ Mana: +{scaled.maxMana}</span>}
+                                  <div className="mt-1 flex flex-wrap gap-2 font-mono text-xs text-[#cbd5e1]">
+                                    {scaled.baseDamage > 0 && <span>⚔ {scaled.baseDamage}</span>}
+                                    {scaled.pickaxePower > 0 && <span>⛏ %{scaled.pickaxePower}</span>}
+                                    {scaled.axePower > 0 && <span>🪓 {scaled.axePower}</span>}
+                                    {scaled.defense > 0 && <span>🛡 +{scaled.defense}</span>}
+                                    {scaled.maxHealth > 0 && <span>❤ +{scaled.maxHealth}</span>}
+                                    {scaled.maxMana > 0 && <span>✦ +{scaled.maxMana}</span>}
                                   </div>
                                 </div>
                               </div>
@@ -1369,21 +1484,21 @@ export function NPCModal({
 
                             {/* Catalyst Purity Selector */}
                             <div>
-                              <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-[#9cb3d4]">
-                                Saflık Katalizörü ({ingotDef?.name ?? cost.ingotItemId})
+                              <div className="mb-1.5 text-xs font-bold text-[#9cb3d4]">
+                                Katalizör ({ingotDef?.name ?? cost.ingotItemId})
                               </div>
-                              <div className="grid grid-cols-3 gap-1.5">
+                              <div className="grid grid-cols-3 gap-2">
                                 {([
                                   {
                                     id: 'none' as const,
-                                    label: 'Yok (Standart)',
+                                    label: 'Standart',
                                     count: totalIngots,
                                     color: '#cbd5e1',
                                     border: '#475569',
                                   },
                                   {
                                     id: 'pure' as const,
-                                    label: '✦ Saf Külçe',
+                                    label: '✦ Saf',
                                     count: ingotCounts.pure,
                                     color: '#67e8f9',
                                     border: '#22d3ee',
@@ -1411,13 +1526,13 @@ export function NPCModal({
                                         borderColor: active ? opt.border : '#253652',
                                         color: active ? opt.color : '#9fb2cf',
                                       }}
-                                      className={`cursor-pointer border px-2 py-1.5 text-center text-[10.5px] font-bold transition-colors ${
+                                      className={`cursor-pointer rounded-md border px-2 py-2 text-center text-xs font-bold transition-colors ${
                                         active ? 'bg-[#1a2842]' : 'bg-[#0b1323] hover:bg-[#121e35]'
                                       }`}
                                     >
                                       <div>{opt.label}</div>
-                                      <div className="font-mono text-[9.5px] opacity-85">
-                                        Mevcut: {opt.count}
+                                      <div className="font-mono text-xs opacity-85">
+                                        {opt.count}
                                       </div>
                                     </button>
                                   );
@@ -1425,27 +1540,27 @@ export function NPCModal({
                               </div>
                             </div>
 
-                            {/* Probability Preview Bars */}
+                            {/* Probability Preview */}
                             <div>
-                              <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#9cb3d4]">
-                                <span>Kalite Olasılık Önizlemesi</span>
+                              <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-[#9cb3d4]">
+                                <span>Kalite Olasılığı</span>
                                 {existingGemsCount > 0 && (
-                                  <span className="font-mono text-[9.5px] text-[#7dd3fc]">
-                                    🔒 Min {existingGemsCount} Soket Korunur
+                                  <span className="font-mono text-xs text-[#7dd3fc]">
+                                    🔒 Min {existingGemsCount} Soket
                                   </span>
                                 )}
                               </div>
-                              <div className="grid grid-cols-5 gap-1">
+                              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                                 {ALL_QUALITY_TIERS.map((tier) => {
                                   const spec = QUALITY_TIER_SPECS[tier];
                                   const pct = probs[tier];
                                   return (
                                     <div
                                       key={tier}
-                                      className="flex flex-col border border-[#243656] bg-[#091223] p-1.5 text-center"
+                                      className="flex flex-col rounded-md border border-[#243656] bg-[#091223] p-2 text-center"
                                     >
                                       <span
-                                        className="truncate text-[9.5px] font-bold"
+                                        className="truncate text-xs font-bold"
                                         style={{ color: spec.colorHex }}
                                       >
                                         {spec.label}
@@ -1453,18 +1568,15 @@ export function NPCModal({
                                       <span className="font-mono text-xs font-extrabold text-white">
                                         %{pct.toFixed(0)}
                                       </span>
-                                      <div className="mt-1 h-1 w-full bg-[#152238]">
+                                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#152238]">
                                         <div
-                                          className="h-full"
+                                          className="h-full rounded-full"
                                           style={{
                                             width: `${Math.min(100, pct)}%`,
                                             backgroundColor: spec.colorHex,
                                           }}
                                         />
                                       </div>
-                                      <span className="mt-0.5 font-mono text-[8.5px] text-[#8ba5c9]">
-                                        {spec.sockets} Soket
-                                      </span>
                                     </div>
                                   );
                                 })}
@@ -1474,32 +1586,13 @@ export function NPCModal({
                             {/* Cost Chips + Reforge Action Button */}
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               <div
-                                className={`flex items-center justify-between border px-2.5 py-1.5 text-[11px] ${
+                                className={`flex items-center justify-between rounded-md border px-3 py-2 text-xs ${
                                   hasCopper
                                     ? 'border-[#22c55e]/60 bg-[#0c291f]'
                                     : 'border-[#ef4444]/65 bg-[#2c1118]'
                                 }`}
                               >
-                                <span className="font-semibold text-[#fde68a]">
-                                  🪙 Bakır
-                                  {cost.discountPct > 0 && (
-                                    <span className="ml-1 font-mono text-[9.5px] text-[#4ade80]">
-                                      (-%{cost.discountPct})
-                                    </span>
-                                  )}
-                                  {cost.preHappinessCopperCost !== undefined &&
-                                    cost.preHappinessCopperCost !== cost.copperCost && (
-                                    <span
-                                      className={`ml-1 font-mono text-[9px] ${
-                                        cost.copperCost < cost.preHappinessCopperCost
-                                          ? 'text-[#34d399]'
-                                          : 'text-[#fca5a5]'
-                                      }`}
-                                    >
-                                      (Mutluluk)
-                                    </span>
-                                  )}
-                                </span>
+                                <span className="font-bold text-[#fde68a]">🪙 Ücret</span>
                                 <span
                                   data-testid="reforge-copper-cost"
                                   className={`font-mono font-extrabold ${
@@ -1508,7 +1601,7 @@ export function NPCModal({
                                 >
                                   {cost.preHappinessCopperCost !== undefined &&
                                     cost.preHappinessCopperCost !== cost.copperCost && (
-                                    <span className="mr-1.5 text-[10px] font-normal text-[#64748b] line-through">
+                                    <span className="mr-1.5 text-xs font-normal text-[#64748b] line-through">
                                       {formatCopperCoins(cost.preHappinessCopperCost)}
                                     </span>
                                   )}
@@ -1516,17 +1609,17 @@ export function NPCModal({
                                 </span>
                               </div>
                               <div
-                                className={`flex items-center justify-between border px-2.5 py-1.5 text-[11px] ${
+                                className={`flex items-center justify-between rounded-md border px-3 py-2 text-xs ${
                                   hasIngot
                                     ? 'border-[#22c55e]/60 bg-[#0c291f]'
                                     : 'border-[#ef4444]/65 bg-[#2c1118]'
                                 }`}
                               >
-                                <span className="truncate font-semibold text-[#e2e8f0]">
+                                <span className="truncate font-bold text-[#e2e8f0]">
                                   {catalystPurity === 'flawless'
-                                    ? '★ Kusursuz '
+                                    ? '★ '
                                     : catalystPurity === 'pure'
-                                      ? '✦ Saf '
+                                      ? '✦ '
                                       : ''}
                                   {ingotDef?.name ?? cost.ingotItemId}
                                 </span>
@@ -1553,18 +1646,13 @@ export function NPCModal({
                                   catalystPurity,
                                 });
                               }}
-                              className={`w-full border-2 px-4 py-2.5 text-sm font-extrabold transition-colors ${
+                              className={`w-full rounded-md border-2 px-4 py-2.5 text-sm font-extrabold transition-colors ${
                                 canReforge
                                   ? 'cursor-pointer border-[#fbbf24] bg-[#854d0e] text-[#fef9c3] hover:bg-[#a16207]'
                                   : 'cursor-not-allowed border-[#334155] bg-[#161f30] text-[#64748b]'
                               }`}
                             >
                               🔨 Yeniden Döv ({formatCopperCoins(cost.copperCost)} + {cost.ingotCount}×{' '}
-                              {catalystPurity === 'flawless'
-                                ? '★ Kusursuz '
-                                : catalystPurity === 'pure'
-                                  ? '✦ Saf '
-                                  : ''}
                               {ingotDef?.name ?? cost.ingotItemId})
                             </button>
                           </div>

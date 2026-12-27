@@ -132,12 +132,25 @@ export function BossBar({ boss }: BossBarProps) {
     boss.activeStatusEffects.length > 0 ||
     boss.activeTelegraph !== null;
 
+  const displayName = boss.fantasticName ?? boss.name;
+  const displayTitle = boss.fantasticTitle ?? boss.title;
+  const phaseRoman =
+    boss.phaseRoman ??
+    (boss.phaseNumber === 1
+      ? 'FAZ I'
+      : boss.phaseNumber === 2
+        ? 'FAZ II'
+        : boss.phaseNumber === 3
+          ? 'FAZ III'
+          : `FAZ ${boss.phaseNumber}`);
+
   return (
     <section
-      aria-label={`Boss: ${boss.name}`}
+      aria-label={`Boss: ${displayName}`}
       data-testid="boss-bar"
       data-boss-id={boss.bossId}
       data-boss-tier={boss.tier}
+      data-boss-archetype={boss.fantasticArchetype ?? ''}
       data-phase={boss.phaseNumber}
       data-active-element={activeElement}
       data-arena-effect={boss.arenaEffectId ?? ''}
@@ -155,7 +168,7 @@ export function BossBar({ boss }: BossBarProps) {
             data-testid="boss-bar-name"
             className="truncate text-sm font-extrabold tracking-wide text-[#f8fafc] [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]"
           >
-            {boss.name}
+            {displayName}
           </h2>
           {isEchoBoss && (
             <span
@@ -194,8 +207,7 @@ export function BossBar({ boss }: BossBarProps) {
           data-testid="boss-bar-phase"
           className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide ${phasePillClass}`}
         >
-          Aşama {boss.phaseNumber}
-          {boss.totalPhases > 3 ? `/${boss.totalPhases}` : ''}: {boss.phaseName}
+          {phaseRoman} · {boss.phaseName}
         </span>
       </div>
 
@@ -227,7 +239,7 @@ export function BossBar({ boss }: BossBarProps) {
         {/* Crisp HP Readout */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-2 font-mono text-[11px] font-bold tabular-nums [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]">
           <span className="truncate pr-2 text-[10px] tracking-wider text-[#e2e8f0]/90">
-            {boss.title}
+            {displayTitle}
           </span>
           <span data-testid="boss-bar-hp" className="shrink-0 text-[#ffffff]">
             {boss.hp} / {boss.maxHp} ({Math.ceil(hpPct)}%)

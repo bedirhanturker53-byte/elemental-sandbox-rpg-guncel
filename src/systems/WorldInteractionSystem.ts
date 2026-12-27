@@ -11,6 +11,12 @@ import type { WorldData } from '../world/WorldData';
 import type { ChestSystem } from './ChestSystem';
 import type { InventorySystem } from './InventorySystem';
 import { getSlotScaledEquipmentStats } from './itemQualityLogic';
+import {
+  resolveAimRayTile,
+  resolveAimStickDirection,
+  selectSmartMineTile,
+  selectSmartPlaceTile,
+} from './SmartCursor';
 import { selectSmartCursorTile } from './smartCursorLogic';
 import { resolveTouchCanvasAction } from './touchInputLogic';
 import { isDisplayStandBlockId, isTurretBlockId } from './baseDefenseLogic';
@@ -398,8 +404,227 @@ export class WorldInteractionSystem {
     const mineLayer: BlockLayer = this.shiftHeld ? 'bg' : 'fg';
     let isSmartCursorActive = false;
 
-    // v2.5.1: Terraria Smart Cursor override for Pickaxe & Axe on foreground layer
-    if (
+    const placeLayer: BlockLayer | null =
+      selectedItemDef?.placeableBlockId !== undefined
+        ? 'fg'
+        : selectedItemDef?.placeableWallId !== undefined
+          ? 'bg'
+          : null;
+    const placeBlockId: number | null =
+      placeLayer === 'fg'
+        ? (selectedItemDef?.placeableBlockId ?? null)
+        : placeLayer === 'bg'
+          ? (selectedItemDef?.placeableWallId ?? null)
+          : null;
+    const placeBlockDef =
+      placeLayer === 'fg' && placeBlockId !== null ? getBlockById(placeBlockId) : undefined;
+    const placeFootprint = getBlockFootprint(placeBlockDef);
+    const isMultiTilePlace =
+      placeLayer === 'fg' && (placeFootprint.width > 1 || placeFootprint.height > 1);
+
+    const aimStickPrimaryActive =
+      !hasActiveCanvasPointer && virtualInputBridge.isAimStickActive('primary');
+    const aimStickSecondaryActive =
+      !hasActiveCanvasPointer && virtualInputBridge.isAimStickActive('secondary');
+    const isWeaponEquipped = selectedItemDef?.weaponType !== undefined;
+
+    // v4.7.2: Weapon aiming on the primary Aim Stick is owned exclusively by PlayerCombat.ts
+    if (aimStickPrimaryActive && isWeaponEquipped) {
+      if (this.miningState.active) {
+        this.miningState = createIdleMiningState();
+        this.activeMiningFootprintW = 1;
+        this.activeMiningFootprintH = 1;
+      }
+      this.leftJustPressed = false;
+      this.rightJustPressed = false;
+      this.touchCanvasJustPressed = false;
+      this.overlayGraphics.clear();
+      this.crackGraphics.clear();
+      return false;
+    }
+
+    let aimStickVisual: {
+      readonly kind: 'mine_valid' | 'place_valid' | 'invalid';
+      readonly originX: number;
+      readonly originY: number;
+      readonly targetCenterX: number;
+      readonly targetCenterY: number;
+    } | null = null;
+
+    if (aimStickPrimaryActive || aimStickSecondaryActive) {
+      const aimDir = resolveAimStickDirection(
+        {
+          aimX: virtualInputBridge.aimStickDirX,
+          aimY: virtualInputBridge.aimStickDirY,
+          angleRad: virtualInputBridge.aimStickAngleRad,
+          magnitude: virtualInputBridge.aimStickMagnitude,
+          inDeadzone: virtualInputBridge.aimStickInDeadzone,
+        },
+        playerBody.facing ?? 'right'
+      );
+      const originX = playerBody.x + playerBody.width / 2;
+      const originY = playerBody.y + playerBody.height * 0.45;
+      const smartEnabled = Boolean(lifeOptions?.smartCursorEnabled);
+
+      if (aimStickPrimaryActive) {
+        const canMineHere = (cx: number, cy: number): boolean => {
+          if (activeBounds && (cx < activeBounds.minTileX || cx >= activeBounds.maxTileX)) {
+            return false;
+          }
+          return (
+            canMineTile(world, cx, cy, mineLayer) &&
+            (mineLayer === 'bg' ||
+              hasPlayerClearLineOfSight(world, playerBody, cx, cy, TILE_SIZE))
+          );
+        };
+
+        const smartMine =
+          smartEnabled && mineLayer === 'fg'
+            ? selectSmartMineTile({
+                world,
+                playerBody,
+                aimDirX: aimDir.dirX,
+                aimDirY: aimDir.dirY,
+                toolItem: selectedItemDef,
+                reachTiles: INTERACTION_REACH_TILES,
+                tileSize: TILE_SIZE,
+                canMineTileCheck: canMineHere,
+              })
+            : null;
+
+        if (smartMine) {
+          tx = smartMine.tx;
+          ty = smartMine.ty;
+          inReach = true;
+          isSmartCursorActive = true;
+        } else {
+          const rayTile = resolveAimRayTile(
+            world,
+            playerBody,
+            aimDir.dirX,
+            aimDir.dirY,
+            INTERACTION_REACH_TILES,
+            TILE_SIZE
+          );
+          tx = rayTile.tx;
+          ty = rayTile.ty;
+          inReach = isTileInReach(playerBody, tx, ty, INTERACTION_REACH_TILES, TILE_SIZE);
+        }
+
+        const mineAnchor =
+          mineLayer === 'fg' ? findMultiTileAnchorAt(world, tx, ty, getBlockById) : null;
+        const evalX = mineAnchor ? mineAnchor.anchorX : tx;
+        const evalY = mineAnchor ? mineAnchor.anchorY : ty;
+        const targetBlockId =
+          mineLayer === 'fg' ? world.getFg(evalX, evalY) : world.getBg(evalX, evalY);
+        const dungeonCheck = lifeOptions?.canMineDungeonTileAt?.(evalX, evalY);
+        const canBreakNow =
+          inReach &&
+          canMineHere(evalX, evalY) &&
+          (dungeonCheck === undefined || dungeonCheck.allowed) &&
+          validateToolForBlock(targetBlockId, mineLayer, selectedItemDef, selectedSlot).allowed;
+
+        aimStickVisual = {
+          kind: canBreakNow ? 'mine_valid' : 'invalid',
+          originX,
+          originY,
+          targetCenterX: (tx + 0.5) * TILE_SIZE,
+          targetCenterY: (ty + 0.5) * TILE_SIZE,
+        };
+      } else if (aimStickSecondaryActive && placeLayer !== null && placeBlockId !== null) {
+        const isCellPlaceableNow = (cx: number, cy: number): boolean => {
+          if (activeBounds && (cx < activeBounds.minTileX || cx >= activeBounds.maxTileX)) {
+            return false;
+          }
+          if (isMultiTilePlace) {
+            return canPlaceMultiTileBlock(
+              world,
+              cx,
+              cy,
+              placeFootprint.width,
+              placeFootprint.height,
+              getBlockById,
+              placeBlockDef?.placementSupport ?? 'floor'
+            ).ok;
+          }
+          if (placeLayer === 'fg') {
+            if (findMultiTileAnchorAt(world, cx, cy, getBlockById) !== null) {
+              return false;
+            }
+            if (isSaplingBlock(placeBlockId) && !canPlantSapling(world, cx, cy, placeBlockId)) {
+              return false;
+            }
+            if (isTorchLikeBlock(placeBlockId) && !canPlaceTorchAt(world, cx, cy, getBlockById)) {
+              return false;
+            }
+            if (
+              placeBlockDef?.placementSupport !== undefined &&
+              !canPlaceMultiTileBlock(
+                world,
+                cx,
+                cy,
+                1,
+                1,
+                getBlockById,
+                placeBlockDef.placementSupport
+              ).ok
+            ) {
+              return false;
+            }
+          }
+          return canPlaceBlock(world, playerBody, cx, cy, placeBlockId, placeLayer, TILE_SIZE);
+        };
+
+        const smartPlace = smartEnabled
+          ? selectSmartPlaceTile({
+              world,
+              playerBody,
+              aimDirX: aimDir.dirX,
+              aimDirY: aimDir.dirY,
+              placeBlockId,
+              placeLayer,
+              reachTiles: INTERACTION_REACH_TILES,
+              tileSize: TILE_SIZE,
+              isTilePlaceableCheck: isCellPlaceableNow,
+            })
+          : null;
+
+        if (smartPlace) {
+          tx = smartPlace.tx;
+          ty = smartPlace.ty;
+          inReach = true;
+          isSmartCursorActive = true;
+          aimStickVisual = {
+            kind: 'place_valid',
+            originX,
+            originY,
+            targetCenterX: (tx + 0.5) * TILE_SIZE,
+            targetCenterY: (ty + 0.5) * TILE_SIZE,
+          };
+        } else {
+          const rayTile = resolveAimRayTile(
+            world,
+            playerBody,
+            aimDir.dirX,
+            aimDir.dirY,
+            INTERACTION_REACH_TILES,
+            TILE_SIZE
+          );
+          tx = rayTile.tx;
+          ty = rayTile.ty;
+          inReach = isTileInReach(playerBody, tx, ty, INTERACTION_REACH_TILES, TILE_SIZE);
+          const validPlace = inReach && isCellPlaceableNow(tx, ty);
+          aimStickVisual = {
+            kind: validPlace ? 'place_valid' : 'invalid',
+            originX,
+            originY,
+            targetCenterX: (tx + 0.5) * TILE_SIZE,
+            targetCenterY: (ty + 0.5) * TILE_SIZE,
+          };
+        }
+      }
+    } else if (
+      // v2.5.1: Terraria Smart Cursor override for Pickaxe & Axe on foreground layer (desktop / tap)
       lifeOptions?.smartCursorEnabled &&
       mineLayer === 'fg' &&
       !secondaryHeld &&
@@ -1249,23 +1474,6 @@ export class WorldInteractionSystem {
 
     // 2. Placement (secondary press / hold) driven by active Hotbar slot
     let inventoryMutated = false;
-    const placeLayer: BlockLayer | null =
-      selectedItemDef?.placeableBlockId !== undefined
-        ? 'fg'
-        : selectedItemDef?.placeableWallId !== undefined
-          ? 'bg'
-          : null;
-    const placeBlockId: number | null =
-      placeLayer === 'fg'
-        ? (selectedItemDef?.placeableBlockId ?? null)
-        : placeLayer === 'bg'
-          ? (selectedItemDef?.placeableWallId ?? null)
-          : null;
-    const placeBlockDef =
-      placeLayer === 'fg' && placeBlockId !== null ? getBlockById(placeBlockId) : undefined;
-    const placeFootprint = getBlockFootprint(placeBlockDef);
-    const isMultiTilePlace =
-      placeLayer === 'fg' && (placeFootprint.width > 1 || placeFootprint.height > 1);
 
     if (inventory && selectedSlot && placeLayer !== null && placeBlockId !== null) {
       const tileKey = `${tx},${ty},${selectedSlot.itemId}`;
@@ -1435,7 +1643,15 @@ export class WorldInteractionSystem {
       };
     }
 
-    this.drawSelectionOverlay(tx, ty, inReach && hasMineLos, mineLayer, isSmartCursorActive, multiTilePreview);
+    this.drawSelectionOverlay(
+      tx,
+      ty,
+      inReach && hasMineLos,
+      mineLayer,
+      isSmartCursorActive,
+      multiTilePreview,
+      aimStickVisual
+    );
     this.drawMiningCracks();
 
     return inventoryMutated;
@@ -1446,6 +1662,31 @@ export class WorldInteractionSystem {
     playerBody: PlayerAabb & { readonly facing?: 'left' | 'right' },
     preferMineable: boolean
   ): { readonly x: number; readonly y: number } {
+    if (virtualInputBridge.isAimStickActive()) {
+      const aimDir = resolveAimStickDirection(
+        {
+          aimX: virtualInputBridge.aimStickDirX,
+          aimY: virtualInputBridge.aimStickDirY,
+          angleRad: virtualInputBridge.aimStickAngleRad,
+          magnitude: virtualInputBridge.aimStickMagnitude,
+          inDeadzone: virtualInputBridge.aimStickInDeadzone,
+        },
+        playerBody.facing ?? 'right'
+      );
+      const rayTile = resolveAimRayTile(
+        world,
+        playerBody,
+        aimDir.dirX,
+        aimDir.dirY,
+        INTERACTION_REACH_TILES,
+        TILE_SIZE
+      );
+      return {
+        x: (rayTile.tx + 0.5) * TILE_SIZE,
+        y: (rayTile.ty + 0.5) * TILE_SIZE,
+      };
+    }
+
     const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const recentAim = virtualInputBridge.getRecentWorldAim(nowMs, 4500);
     if (recentAim) {
@@ -1569,9 +1810,44 @@ export class WorldInteractionSystem {
       readonly height: number;
       readonly valid: boolean;
       readonly reason: MultiTilePlacementFailureReason;
+    } | null = null,
+    aimStickVisual: {
+      readonly kind: 'mine_valid' | 'place_valid' | 'invalid';
+      readonly originX: number;
+      readonly originY: number;
+      readonly targetCenterX: number;
+      readonly targetCenterY: number;
     } | null = null
   ): void {
     this.overlayGraphics.clear();
+
+    // v4.7.2: Crisp pixel-art dashed aim direction line from player center toward the target tile
+    if (aimStickVisual) {
+      const dx = aimStickVisual.targetCenterX - aimStickVisual.originX;
+      const dy = aimStickVisual.targetCenterY - aimStickVisual.originY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 10) {
+        const lineColor =
+          aimStickVisual.kind === 'mine_valid'
+            ? 0xfbbf24
+            : aimStickVisual.kind === 'place_valid'
+              ? 0x34d399
+              : 0xf87171;
+        const lineAlpha = aimStickVisual.kind === 'invalid' ? 0.55 : 0.85;
+        const stepPx = 6;
+        const startDist = 10;
+        const endDist = Math.max(startDist, dist - TILE_SIZE * 0.55);
+        for (let d = startDist; d <= endDist; d += stepPx) {
+          const t = d / dist;
+          const sx = Math.round(aimStickVisual.originX + dx * t) - 1;
+          const sy = Math.round(aimStickVisual.originY + dy * t) - 1;
+          this.overlayGraphics.fillStyle(0x0b0f19, lineAlpha * 0.65);
+          this.overlayGraphics.fillRect(sx - 1, sy - 1, 4, 4);
+          this.overlayGraphics.fillStyle(lineColor, lineAlpha);
+          this.overlayGraphics.fillRect(sx, sy, 2, 2);
+        }
+      }
+    }
 
     // v3.0.2: Multi-tile station ghost placement preview (semi-transparent green = valid, red = invalid)
     if (multiTilePreview) {
@@ -1612,6 +1888,61 @@ export class WorldInteractionSystem {
 
     const px = tx * TILE_SIZE;
     const py = ty * TILE_SIZE;
+
+    // v4.7.2: World-space pixel target box for Terraria mobile Aim Stick
+    if (aimStickVisual) {
+      const isMine = aimStickVisual.kind === 'mine_valid';
+      const isPlace = aimStickVisual.kind === 'place_valid';
+      const glowColor = isMine ? 0xf59e0b : isPlace ? 0x10b981 : 0xef4444;
+      const frameColor = isMine ? 0xfacc15 : isPlace ? 0x38bdf8 : 0xf87171;
+      const glintColor = isMine ? 0xfef08a : isPlace ? 0x6ee7b7 : 0xfca5a5;
+      const fillAlpha = isMine ? 0.24 : isPlace ? 0.22 : 0.14;
+      const frameAlpha = isMine || isPlace ? 0.98 : 0.68;
+
+      // Soft outer glow + tinted inner tile wash
+      this.overlayGraphics.fillStyle(glowColor, fillAlpha);
+      this.overlayGraphics.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+      // Dark pixel outline for high contrast over any biome tile
+      this.overlayGraphics.lineStyle(2, 0x0b0f19, 0.78);
+      this.overlayGraphics.strokeRect(px - 0.5, py - 0.5, TILE_SIZE + 1, TILE_SIZE + 1);
+
+      // Crisp pixel-art corner brackets [ ]
+      const arm = 5;
+      const x0 = px;
+      const y0 = py;
+      const x1 = px + TILE_SIZE;
+      const y1 = py + TILE_SIZE;
+
+      this.overlayGraphics.lineStyle(2, frameColor, frameAlpha);
+      this.overlayGraphics.beginPath();
+      this.overlayGraphics.moveTo(x0, y0 + arm);
+      this.overlayGraphics.lineTo(x0, y0);
+      this.overlayGraphics.lineTo(x0 + arm, y0);
+
+      this.overlayGraphics.moveTo(x1 - arm, y0);
+      this.overlayGraphics.lineTo(x1, y0);
+      this.overlayGraphics.lineTo(x1, y0 + arm);
+
+      this.overlayGraphics.moveTo(x0, y1 - arm);
+      this.overlayGraphics.lineTo(x0, y1);
+      this.overlayGraphics.lineTo(x0 + arm, y1);
+
+      this.overlayGraphics.moveTo(x1 - arm, y1);
+      this.overlayGraphics.lineTo(x1, y1);
+      this.overlayGraphics.lineTo(x1, y1 - arm);
+      this.overlayGraphics.strokePath();
+
+      // Inner bright glint pixels on valid targets
+      if (isMine || isPlace) {
+        this.overlayGraphics.fillStyle(glintColor, 0.95);
+        this.overlayGraphics.fillRect(x0 + 1, y0 + 1, 2, 2);
+        this.overlayGraphics.fillRect(x1 - 3, y0 + 1, 2, 2);
+        this.overlayGraphics.fillRect(x0 + 1, y1 - 3, 2, 2);
+        this.overlayGraphics.fillRect(x1 - 3, y1 - 3, 2, 2);
+      }
+      return;
+    }
 
     if (isSmartCursor && inReach) {
       // v2.5.1: Distinctive Terraria Smart Cursor golden-yellow corner brackets [ ]

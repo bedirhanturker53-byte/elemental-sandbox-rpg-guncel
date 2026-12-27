@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react';
 import { ErrorLogger } from '../core/ErrorLogger';
 import { eventBus, type KeyBindings } from '../core/EventBus';
 import { formatKeyCodeLabel } from '../core/SettingsManager';
@@ -327,6 +327,10 @@ export function MainMenu({
   const [showReleaseNotes, setShowReleaseNotes] = useState<boolean>(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    console.info('[boot] MainMenu mounted', { worldsCount: worlds.length });
+  }, []);
+
   const mostRecent = worlds.length > 0 ? worlds[0] : null;
   const difficulties = getAllDifficultyProfiles();
   const selectedDiffProfile = getDifficultyProfile(difficulty);
@@ -461,7 +465,7 @@ export function MainMenu({
               <button
                 type="button"
                 data-testid="menu-release-notes-btn"
-                title="v4.6.4 Yenilikler ve Rehber penceresini aç"
+                title="v5.1.5 Yenilikler ve Rehber penceresini aç"
                 onClick={(event) => {
                   event.currentTarget.blur();
                   soundEngine.playSfx('ui_click', { fromUserGesture: true });
@@ -469,9 +473,9 @@ export function MainMenu({
                 }}
                 className="cursor-pointer border border-[#f2b749]/85 bg-[#271e0c] px-1.5 py-0.5 font-bold text-[#fde68a] transition-colors hover:border-[#fef08a] hover:bg-[#3a2c10] hover:text-white"
               >
-                ✦ v4.6.4
+                ✦ v5.1.5
               </button>
-              <span>Dünya v10 · 15 Boss · Telefon/Tablet Özel Düzen</span>
+              <span>Dünya v10 · 16-Bit Piksel-Sanat Motoru</span>
             </div>
           </div>
 

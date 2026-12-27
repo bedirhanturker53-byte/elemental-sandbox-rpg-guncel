@@ -189,6 +189,7 @@ function getTextureKeyForKind(kind: ProjectileKind): AssetKey {
 }
 
 export class ProjectilePool {
+  private readonly scene: Phaser.Scene;
   private readonly slots: ProjectileSlotState[] = [];
   private readonly sprites: Phaser.GameObjects.Sprite[] = [];
   private readonly aoeRings: AoeRingEffect[] = [];
@@ -197,6 +198,7 @@ export class ProjectilePool {
   private activeCount = 0;
 
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     const defaultKey = assetRegistry.ensureTexture(scene, ASSET_KEYS.PROJ_ARROW);
     assetRegistry.ensureTexture(scene, ASSET_KEYS.PROJ_CHARGED_ARROW);
     assetRegistry.ensureTexture(scene, ASSET_KEYS.PROJ_STAFF_BOLT);
@@ -283,6 +285,16 @@ export class ProjectilePool {
     this.fxGraphics.setDepth(25);
   }
 
+  private customImpactCallback:
+    | ((x: number, y: number, frame: number, displayPx: number) => void)
+    | null = null;
+
+  public setCustomImpactCallback(
+    cb: ((x: number, y: number, frame: number, displayPx: number) => void) | null
+  ): void {
+    this.customImpactCallback = cb;
+  }
+
   public getCapacity(): number {
     return PROJECTILE_POOL_CAPACITY;
   }
@@ -326,16 +338,26 @@ export class ProjectilePool {
     }
 
     const sprite = this.sprites[index];
-    sprite.setTexture(getTextureKeyForKind(slot.kind));
-    sprite.setPosition(slot.x, slot.y);
-    sprite.setRotation(slot.rotationRad);
-    sprite.setScale(
-      slot.kind === 'tornado'
-        ? 1.55
-        : isBoomerangProjectileKind(slot.kind)
-          ? 1.15
-          : isYoyoProjectileKind(slot.kind)
-            ? 1.05
+    const hasCustomTex =
+      slot.customTextureKey !== null && this.scene.textures.exists(slot.customTextureKey);
+    if (hasCustomTex && slot.customTextureKey !== null) {
+      sprite.setTexture(slot.customTextureKey, slot.customFrameIndex);
+      sprite.setPosition(slot.x, slot.y);
+      sprite.setRotation(slot.rotationRad);
+      sprite.setFlipY(Math.cos(slot.rotationRad) < 0);
+      sprite.setScale(slot.customScale, slot.customScale);
+    } else {
+      sprite.setTexture(getTextureKeyForKind(slot.kind));
+      sprite.setPosition(slot.x, slot.y);
+      sprite.setRotation(slot.rotationRad);
+      sprite.setFlipY(false);
+      sprite.setScale(
+        slot.kind === 'tornado'
+          ? 1.55
+          : isBoomerangProjectileKind(slot.kind)
+            ? 1.15
+            : isYoyoProjectileKind(slot.kind)
+              ? 1.05
               : slot.kind === 'abyss_rend_wave'
                 ? 1.28
                 : slot.kind === 'staff_orb' ||
@@ -351,7 +373,8 @@ export class ProjectilePool {
                       slot.kind === 'ether_wisp_orb'
                     ? 1.1
                     : 1
-    );
+      );
+    }
     sprite.setVisible(true);
     sprite.setActive(true);
 
@@ -546,6 +569,14 @@ export class ProjectilePool {
         }
         const outcome = stepProjectile(slot, grid, dtSec);
         if (outcome === 'hit_block') {
+          if (slot.onImpactCustomFrame !== null && this.customImpactCallback) {
+            this.customImpactCallback(
+              slot.x,
+              slot.y,
+              slot.onImpactCustomFrame,
+              slot.onImpactDisplayPx
+            );
+          }
           if (
             (slot.kind === 'staff_orb' ||
               slot.kind === 'fireball' ||
@@ -594,6 +625,15 @@ export class ProjectilePool {
         slot.hitTargetIds.add(targetKey);
         if (targetKey === 'training_dummy') {
           slot.hasHitDummy = true;
+        }
+
+        if (slot.onImpactCustomFrame !== null && this.customImpactCallback) {
+          this.customImpactCallback(
+            slot.x,
+            slot.y,
+            slot.onImpactCustomFrame,
+            slot.onImpactDisplayPx
+          );
         }
 
         if (
@@ -704,15 +744,24 @@ export class ProjectilePool {
       }
 
       sprite.setPosition(slot.x, slot.y);
-      sprite.setRotation(
-        slot.kind === 'tornado'
-          ? slot.ageSec * 16
-          : isBoomerang
-            ? slot.ageSec * 19
-            : isYoyo
-              ? slot.ageSec * 26
-              : slot.rotationRad
-      );
+      const nextRot =
+        slot.customSpinRadPerSec !== 0
+          ? slot.ageSec * slot.customSpinRadPerSec
+          : slot.kind === 'tornado'
+            ? slot.ageSec * 16
+            : isBoomerang
+              ? slot.ageSec * 19
+              : isYoyo
+                ? slot.ageSec * 26
+                : slot.rotationRad;
+      sprite.setRotation(nextRot);
+      if (slot.customTextureKey !== null) {
+        sprite.setFlipY(
+          slot.customSpinRadPerSec === 0 &&
+            slot.kind !== 'tornado' &&
+            Math.cos(slot.rotationRad) < 0
+        );
+      }
       nextActiveCount += 1;
     }
 
@@ -833,16 +882,19 @@ export class ProjectilePool {
     slot: ProjectileSlotState,
     targets: readonly ProjectileHitTarget[]
   ): void {
-    const isVoidSingularity = slot.kind === 'void_singularity';
-    const isFireball = slot.kind === 'fireball';
-    const isLightning = slot.damageType === 'lightning';
-    this.spawnAoeRing(
-      slot.x,
-      slot.y,
-      slot.aoeRadiusPx,
-      isVoidSingularity ? 0x9333ea : isFireball ? 0xf97316 : isLightning ? 0xfacc15 : 0xc084fc,
-      isVoidSingularity ? 0xe879f9 : isFireball ? 0xfef08a : isLightning ? 0x67e8f9 : 0xe9d5ff
-    );
+    const isCustomEnemyPng = slot.owner === 'enemy' && slot.customTextureKey !== null;
+    if (!isCustomEnemyPng) {
+      const isVoidSingularity = slot.kind === 'void_singularity';
+      const isFireball = slot.kind === 'fireball';
+      const isLightning = slot.damageType === 'lightning';
+      this.spawnAoeRing(
+        slot.x,
+        slot.y,
+        slot.aoeRadiusPx,
+        isVoidSingularity ? 0x9333ea : isFireball ? 0xf97316 : isLightning ? 0xfacc15 : 0xc084fc,
+        isVoidSingularity ? 0xe879f9 : isFireball ? 0xfef08a : isLightning ? 0x67e8f9 : 0xe9d5ff
+      );
+    }
 
     for (let i = 0; i < targets.length; i += 1) {
       const target = targets[i];
@@ -958,6 +1010,29 @@ export class ProjectilePool {
       this.fxGraphics.lineTo(arc.x2, arc.y2);
       this.fxGraphics.strokePath();
     }
+  }
+
+  /**
+   * Immediately clears all active enemy/boss projectiles from the pool and hides their sprites.
+   * Called on boss despawn, player death, respawn, and PT clear so zero boss bullets linger.
+   */
+  public clearEnemyProjectiles(): number {
+    let cleared = 0;
+    for (let i = 0; i < this.slots.length; i += 1) {
+      const slot = this.slots[i];
+      if (!slot.active || slot.owner !== 'enemy') {
+        continue;
+      }
+      slot.active = false;
+      const sprite = this.sprites[i];
+      if (sprite) {
+        sprite.setVisible(false);
+        sprite.setActive(false);
+      }
+      cleared += 1;
+    }
+    this.activeCount = Math.max(0, this.activeCount - cleared);
+    return cleared;
   }
 
   public getEnemyProjectileSnapshots(): AutoPlayBotProjectile[] {

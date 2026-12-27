@@ -111,12 +111,15 @@ export const DEFAULT_SETTINGS: GameSettings = {
   controlMode: 'auto',
   touchControlScale: 1.0,
   touchActionMode: 'primary',
+  terrariaAimJoystick: true,
+  smartCursorEnabled: true,
   graphicsQuality: 'high',
   devToolsEnabled: false,
   enablePlaytestPlugin: false,
   hideHelmet: false,
   screenShake: true,
   minimapSize: 'small',
+  showBottomShortcutBar: false,
 };
 
 function clampUnitVolume(value: number, fallback: number): number {
@@ -235,12 +238,15 @@ function cloneSettings(settings: GameSettings): GameSettings {
     controlMode: settings.controlMode,
     touchControlScale: settings.touchControlScale,
     touchActionMode: settings.touchActionMode,
+    terrariaAimJoystick: settings.terrariaAimJoystick,
+    smartCursorEnabled: settings.smartCursorEnabled,
     graphicsQuality: settings.graphicsQuality,
     devToolsEnabled: settings.devToolsEnabled,
     enablePlaytestPlugin: settings.enablePlaytestPlugin,
     hideHelmet: settings.hideHelmet,
     screenShake: settings.screenShake,
     minimapSize: settings.minimapSize,
+    showBottomShortcutBar: settings.showBottomShortcutBar,
   };
 }
 
@@ -334,6 +340,14 @@ export class SettingsManager {
     return this.settings.touchActionMode;
   }
 
+  public isTerrariaAimJoystickEnabled(): boolean {
+    return this.settings.terrariaAimJoystick;
+  }
+
+  public isSmartCursorEnabled(): boolean {
+    return this.settings.smartCursorEnabled;
+  }
+
   public getGraphicsQuality(): GraphicsQuality {
     return this.settings.graphicsQuality;
   }
@@ -356,6 +370,10 @@ export class SettingsManager {
 
   public getMinimapSize(): MinimapSize {
     return this.settings.minimapSize;
+  }
+
+  public isBottomShortcutBarEnabled(): boolean {
+    return this.settings.showBottomShortcutBar;
   }
 
   public setKeyBinding<K extends keyof KeyBindings>(action: K, code: string): GameSettings {
@@ -477,6 +495,40 @@ export class SettingsManager {
     return this.getSettings();
   }
 
+  public setTerrariaAimJoystick(enabled: boolean): GameSettings {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === this.settings.terrariaAimJoystick) {
+      return this.getSettings();
+    }
+    this.settings = {
+      ...this.settings,
+      terrariaAimJoystick: nextEnabled,
+    };
+    this.persistAndEmit('controls');
+    return this.getSettings();
+  }
+
+  public toggleTerrariaAimJoystick(): GameSettings {
+    return this.setTerrariaAimJoystick(!this.settings.terrariaAimJoystick);
+  }
+
+  public setSmartCursorEnabled(enabled: boolean): GameSettings {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === this.settings.smartCursorEnabled) {
+      return this.getSettings();
+    }
+    this.settings = {
+      ...this.settings,
+      smartCursorEnabled: nextEnabled,
+    };
+    this.persistAndEmit('controls');
+    return this.getSettings();
+  }
+
+  public toggleSmartCursorEnabled(): GameSettings {
+    return this.setSmartCursorEnabled(!this.settings.smartCursorEnabled);
+  }
+
   public setGraphicsQuality(quality: GraphicsQuality): GameSettings {
     const nextQuality = sanitizeGraphicsQuality(quality, this.settings.graphicsQuality);
     if (nextQuality === this.settings.graphicsQuality) {
@@ -576,6 +628,23 @@ export class SettingsManager {
     const idx = order.indexOf(this.settings.minimapSize);
     const next = order[(idx + 1) % order.length];
     return this.setMinimapSize(next);
+  }
+
+  public setShowBottomShortcutBar(enabled: boolean): GameSettings {
+    const nextEnabled = Boolean(enabled);
+    if (nextEnabled === this.settings.showBottomShortcutBar) {
+      return this.getSettings();
+    }
+    this.settings = {
+      ...this.settings,
+      showBottomShortcutBar: nextEnabled,
+    };
+    this.persistAndEmit('appearance');
+    return this.getSettings();
+  }
+
+  public toggleShowBottomShortcutBar(): GameSettings {
+    return this.setShowBottomShortcutBar(!this.settings.showBottomShortcutBar);
   }
 
   public resetDefaults(): GameSettings {
@@ -690,6 +759,16 @@ export class SettingsManager {
         DEFAULT_SETTINGS.touchActionMode
       );
 
+      const terrariaAimJoystick =
+        typeof record.terrariaAimJoystick === 'boolean'
+          ? record.terrariaAimJoystick
+          : DEFAULT_SETTINGS.terrariaAimJoystick;
+
+      const smartCursorEnabled =
+        typeof record.smartCursorEnabled === 'boolean'
+          ? record.smartCursorEnabled
+          : DEFAULT_SETTINGS.smartCursorEnabled;
+
       const graphicsQuality = sanitizeGraphicsQuality(
         record.graphicsQuality,
         fallbackQuality
@@ -720,6 +799,11 @@ export class SettingsManager {
         DEFAULT_SETTINGS.minimapSize
       );
 
+      const showBottomShortcutBar =
+        typeof record.showBottomShortcutBar === 'boolean'
+          ? record.showBottomShortcutBar
+          : DEFAULT_SETTINGS.showBottomShortcutBar;
+
       return {
         keyBindings,
         audio,
@@ -729,12 +813,15 @@ export class SettingsManager {
         controlMode,
         touchControlScale,
         touchActionMode,
+        terrariaAimJoystick,
+        smartCursorEnabled,
         graphicsQuality,
         devToolsEnabled,
         enablePlaytestPlugin,
         hideHelmet,
         screenShake,
         minimapSize,
+        showBottomShortcutBar,
       };
     } catch (err: unknown) {
       this.logger.capture('SettingsManager.load', err);

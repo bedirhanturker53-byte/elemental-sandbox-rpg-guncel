@@ -1,3 +1,4 @@
+import type { AimStickSlot } from './SmartCursor';
 import type { ActiveInputMode, TouchActionMode } from './touchInputLogic';
 
 const MOVE_THRESHOLD = 0.15;
@@ -5,6 +6,7 @@ const MOVE_THRESHOLD = 0.15;
 /**
  * Zero-re-render mutable bridge between React TouchControls (Pointer Events)
  * and the Phaser 60 FPS update loop (PlayerController, PlayerCombat, WorldInteractionSystem).
+ * Supports multi-touch simultaneous movement joystick + 360-degree Aim Stick (v4.7.2).
  */
 export class VirtualInputBridge {
   public activeInputMode: ActiveInputMode = 'desktop';
@@ -27,6 +29,15 @@ export class VirtualInputBridge {
   public secondaryHeld = false;
   public secondaryJustPressed = false;
   public secondaryJustReleased = false;
+
+  // v4.7.2 Terraria Mobile 360-degree Aim Stick state (primary = KAZ/SALDIR, secondary = KOY)
+  public aimStickSlot: AimStickSlot | null = null;
+  public aimStickActive = false;
+  public aimStickDirX = 0;
+  public aimStickDirY = 0;
+  public aimStickAngleRad = 0;
+  public aimStickMagnitude = 0;
+  public aimStickInDeadzone = true;
 
   public lastTouchWorldX: number | null = null;
   public lastTouchWorldY: number | null = null;
@@ -79,6 +90,9 @@ export class VirtualInputBridge {
       this.primaryJustReleased = true;
     }
     this.primaryHeld = held;
+    if (!held && this.aimStickSlot === 'primary') {
+      this.clearAimStick('primary');
+    }
   }
 
   public setSecondary(held: boolean): void {
@@ -88,6 +102,50 @@ export class VirtualInputBridge {
       this.secondaryJustReleased = true;
     }
     this.secondaryHeld = held;
+    if (!held && this.aimStickSlot === 'secondary') {
+      this.clearAimStick('secondary');
+    }
+  }
+
+  public setAimStick(
+    slot: AimStickSlot,
+    active: boolean,
+    dirX: number,
+    dirY: number,
+    angleRad: number,
+    magnitude: number,
+    inDeadzone: boolean
+  ): void {
+    this.aimStickSlot = slot;
+    this.aimStickActive = active;
+    this.aimStickDirX = dirX;
+    this.aimStickDirY = dirY;
+    this.aimStickAngleRad = angleRad;
+    this.aimStickMagnitude = magnitude;
+    this.aimStickInDeadzone = inDeadzone;
+  }
+
+  public clearAimStick(slot?: AimStickSlot): void {
+    if (slot !== undefined && this.aimStickSlot !== slot) {
+      return;
+    }
+    this.aimStickSlot = null;
+    this.aimStickActive = false;
+    this.aimStickDirX = 0;
+    this.aimStickDirY = 0;
+    this.aimStickAngleRad = 0;
+    this.aimStickMagnitude = 0;
+    this.aimStickInDeadzone = true;
+  }
+
+  public isAimStickActive(slot?: AimStickSlot): boolean {
+    if (!this.aimStickActive) {
+      return false;
+    }
+    if (slot !== undefined) {
+      return this.aimStickSlot === slot;
+    }
+    return this.aimStickSlot !== null;
   }
 
   public setWorldAim(worldX: number, worldY: number, nowMs: number): void {
@@ -164,6 +222,7 @@ export class VirtualInputBridge {
     this.jumpHeld = false;
     this.primaryHeld = false;
     this.secondaryHeld = false;
+    this.clearAimStick();
     this.clearFrameEdges();
     this.activeUiPointers.clear();
   }

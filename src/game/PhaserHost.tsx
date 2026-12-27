@@ -335,7 +335,7 @@ export const PhaserHost = memo(function PhaserHost() {
     <div
       ref={containerRef}
       data-testid="phaser-host"
-      className="phaser-canvas-host fixed inset-0 h-full h-[100dvh] w-full touch-none overflow-hidden"
+      className="phaser-canvas-host fixed inset-0 z-0 h-full h-[100dvh] w-full touch-none overflow-hidden"
     />
   );
 });

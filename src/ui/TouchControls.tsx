@@ -5,6 +5,14 @@ import { settingsManager } from '../core/SettingsManager';
 import { getSpellById } from '../data/SpellRegistry';
 import type { CombatStateSnapshot } from '../data/types';
 import {
+  AIM_STICK_ACTIVATION_HOLD_MS,
+  AIM_STICK_DEADZONE_RATIO,
+  AIM_STICK_MAX_RADIUS_PX,
+  computeAimStickVector,
+  shouldActivateAimStickRing,
+  type AimStickSlot,
+} from '../systems/SmartCursor';
+import {
   computeJoystickAxes,
   DEFAULT_JOYSTICK_DEADZONE,
   DEFAULT_JOYSTICK_MAX_RADIUS,
@@ -26,10 +34,20 @@ interface TouchControlsProps {
   readonly viewportHeight?: number;
   readonly touchActionMode: TouchActionMode;
   readonly smartCursorEnabled?: boolean;
+  readonly terrariaAimJoystickEnabled?: boolean;
   readonly combat: CombatStateSnapshot;
   readonly hasGrapplingHook?: boolean;
   readonly hasEquippedMount?: boolean;
   readonly isMounted?: boolean;
+}
+
+interface AimStickDragRuntime {
+  pointerId: number | null;
+  originX: number;
+  originY: number;
+  downAtMs: number;
+  ringActive: boolean;
+  holdTimerId: number | null;
 }
 
 const PHONE_TOUCH_INSETS = Object.freeze({ top: 10, right: 10, bottom: 12, left: 10 });
@@ -42,6 +60,17 @@ function clampEffectiveScale(value: number): number {
   return Math.round(Math.min(1.5, Math.max(0.55, value)) * 100) / 100;
 }
 
+function createEmptyAimRuntime(): AimStickDragRuntime {
+  return {
+    pointerId: null,
+    originX: 0,
+    originY: 0,
+    downAtMs: 0,
+    ringActive: false,
+    holdTimerId: null,
+  };
+}
+
 export function TouchControls({
   visible,
   touchControlScale,
@@ -50,7 +79,8 @@ export function TouchControls({
   viewportWidth = 1024,
   viewportHeight = 600,
   touchActionMode,
-  smartCursorEnabled = false,
+  smartCursorEnabled = true,
+  terrariaAimJoystickEnabled = true,
   combat,
   hasGrapplingHook = false,
   hasEquippedMount = false,
@@ -62,21 +92,57 @@ export function TouchControls({
   const joystickOriginRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   const jumpPointerIdRef = useRef<number | null>(null);
-  const primaryPointerIdRef = useRef<number | null>(null);
-  const secondaryPointerIdRef = useRef<number | null>(null);
+
+  // Independent multi-touch runtimes + direct DOM refs for Primary (KAZ/SALDIR) & Secondary (KOY) Aim Sticks
+  const primaryAimRef = useRef<AimStickDragRuntime>(createEmptyAimRuntime());
+  const secondaryAimRef = useRef<AimStickDragRuntime>(createEmptyAimRuntime());
+  const primaryRingRef = useRef<HTMLDivElement | null>(null);
+  const primaryThumbRef = useRef<HTMLDivElement | null>(null);
+  const secondaryRingRef = useRef<HTMLDivElement | null>(null);
+  const secondaryThumbRef = useRef<HTMLDivElement | null>(null);
+
+  const resetAimStickVisual = (slot: AimStickSlot) => {
+    const ring = slot === 'primary' ? primaryRingRef.current : secondaryRingRef.current;
+    const thumb = slot === 'primary' ? primaryThumbRef.current : secondaryThumbRef.current;
+    if (ring) {
+      ring.style.opacity = '0';
+      ring.style.transform = 'translate(-50%, -50%) scale(0.75)';
+    }
+    if (thumb) {
+      thumb.style.transform = 'translate3d(0px, 0px, 0px)';
+    }
+  };
+
+  const clearAimTimer = (rt: AimStickDragRuntime) => {
+    if (rt.holdTimerId !== null) {
+      window.clearTimeout(rt.holdTimerId);
+      rt.holdTimerId = null;
+    }
+  };
 
   useEffect(() => {
+    const primaryRt = primaryAimRef.current;
+    const secondaryRt = secondaryAimRef.current;
+
     if (!visible) {
       joystickPointerIdRef.current = null;
       jumpPointerIdRef.current = null;
-      primaryPointerIdRef.current = null;
-      secondaryPointerIdRef.current = null;
+      clearAimTimer(primaryRt);
+      clearAimTimer(secondaryRt);
+      primaryRt.pointerId = null;
+      primaryRt.ringActive = false;
+      secondaryRt.pointerId = null;
+      secondaryRt.ringActive = false;
+      resetAimStickVisual('primary');
+      resetAimStickVisual('secondary');
       if (joystickThumbRef.current) {
         joystickThumbRef.current.style.transform = 'translate3d(0px, 0px, 0px)';
       }
       virtualInputBridge.resetAll();
     }
     return () => {
+      clearAimTimer(primaryRt);
+      clearAimTimer(secondaryRt);
       virtualInputBridge.resetAll();
     };
   }, [visible]);
@@ -142,6 +208,7 @@ export function TouchControls({
   );
 
   const maxRadius = Math.round(DEFAULT_JOYSTICK_MAX_RADIUS * joystickScale);
+  const maxAimRadius = Math.round(AIM_STICK_MAX_RADIUS_PX * actionsScale);
 
   const updateThumbVisual = (dx: number, dy: number, active: boolean) => {
     const thumb = joystickThumbRef.current;
@@ -150,6 +217,25 @@ export function TouchControls({
     }
     thumb.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px)`;
     thumb.style.borderColor = active ? '#f2b749' : '#6482ad';
+  };
+
+  const updateAimStickVisual = (
+    slot: AimStickSlot,
+    ringActive: boolean,
+    dxScaled: number,
+    dyScaled: number
+  ) => {
+    const ring = slot === 'primary' ? primaryRingRef.current : secondaryRingRef.current;
+    const thumb = slot === 'primary' ? primaryThumbRef.current : secondaryThumbRef.current;
+    if (ring) {
+      ring.style.opacity = ringActive ? '1' : '0';
+      ring.style.transform = ringActive
+        ? 'translate(-50%, -50%) scale(1)'
+        : 'translate(-50%, -50%) scale(0.75)';
+    }
+    if (thumb) {
+      thumb.style.transform = `translate3d(${dxScaled.toFixed(1)}px, ${dyScaled.toFixed(1)}px, 0px)`;
+    }
   };
 
   const handleJoystickDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -241,52 +327,133 @@ export function TouchControls({
     virtualInputBridge.setJump(false);
   };
 
-  const handlePrimaryDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  // Dual-Mode Tap + Hold-Drag 360-degree Aim Stick handler shared by KAZ/SALDIR (primary) & KOY (secondary)
+  const handleAimActionDown = (
+    slot: AimStickSlot,
+    event: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    const rt = slot === 'primary' ? primaryAimRef.current : secondaryAimRef.current;
+    if (rt.pointerId !== null) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
-    primaryPointerIdRef.current = event.pointerId;
+
+    // Dynamic center from live button bounding box guarantees 100% TouchLayoutManager compatibility
+    const rect = event.currentTarget.getBoundingClientRect();
+    const originX = rect.left + rect.width / 2;
+    const originY = rect.top + rect.height / 2;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    clearAimTimer(rt);
+    rt.pointerId = event.pointerId;
+    rt.originX = originX;
+    rt.originY = originY;
+    rt.downAtMs = nowMs;
+    rt.ringActive = false;
+
     virtualInputBridge.registerUiPointer(event.pointerId);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
       // Synthetic pointer events may not support capture
     }
-    virtualInputBridge.setPrimary(true);
+
+    if (slot === 'primary') {
+      virtualInputBridge.setPrimary(true);
+    } else {
+      virtualInputBridge.setSecondary(true);
+    }
+
+    if (terrariaAimJoystickEnabled) {
+      rt.holdTimerId = window.setTimeout(() => {
+        rt.holdTimerId = null;
+        if (rt.pointerId === null || rt.ringActive) {
+          return;
+        }
+        rt.ringActive = true;
+        updateAimStickVisual(slot, true, 0, 0);
+        virtualInputBridge.setAimStick(slot, true, 0, 0, 0, 0, true);
+      }, AIM_STICK_ACTIVATION_HOLD_MS);
+    }
   };
 
-  const handlePrimaryUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.pointerId !== primaryPointerIdRef.current) {
+  const handleAimActionMove = (
+    slot: AimStickSlot,
+    event: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    const rt = slot === 'primary' ? primaryAimRef.current : secondaryAimRef.current;
+    if (event.pointerId !== rt.pointerId || !terrariaAimJoystickEnabled) {
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    primaryPointerIdRef.current = null;
-    virtualInputBridge.unregisterUiPointer(event.pointerId);
-    virtualInputBridge.setPrimary(false);
+
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const vec = computeAimStickVector(
+      rt.originX,
+      rt.originY,
+      event.clientX,
+      event.clientY,
+      maxAimRadius,
+      AIM_STICK_DEADZONE_RATIO
+    );
+
+    if (!rt.ringActive && shouldActivateAimStickRing(vec.rawDistPx, nowMs - rt.downAtMs)) {
+      rt.ringActive = true;
+      clearAimTimer(rt);
+    }
+
+    if (rt.ringActive) {
+      updateAimStickVisual(
+        slot,
+        true,
+        vec.clampedX / actionsScale,
+        vec.clampedY / actionsScale
+      );
+      virtualInputBridge.setAimStick(
+        slot,
+        true,
+        vec.aimX,
+        vec.aimY,
+        vec.angleRad,
+        vec.magnitude,
+        vec.inDeadzone
+      );
+    }
   };
 
-  const handleSecondaryDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const handleAimActionEnd = (
+    slot: AimStickSlot,
+    event: ReactPointerEvent<HTMLButtonElement>
+  ) => {
+    const rt = slot === 'primary' ? primaryAimRef.current : secondaryAimRef.current;
+    if (event.pointerId !== rt.pointerId) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
-    secondaryPointerIdRef.current = event.pointerId;
-    virtualInputBridge.registerUiPointer(event.pointerId);
+
+    clearAimTimer(rt);
+    rt.pointerId = null;
+    rt.ringActive = false;
+    resetAimStickVisual(slot);
+
     try {
-      event.currentTarget.setPointerCapture(event.pointerId);
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
     } catch {
-      // Synthetic pointer events may not support capture
+      // Ignore synthetic capture release errors
     }
-    virtualInputBridge.setSecondary(true);
-  };
 
-  const handleSecondaryUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.pointerId !== secondaryPointerIdRef.current) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    secondaryPointerIdRef.current = null;
     virtualInputBridge.unregisterUiPointer(event.pointerId);
-    virtualInputBridge.setSecondary(false);
+    virtualInputBridge.clearAimStick(slot);
+    if (slot === 'primary') {
+      virtualInputBridge.setPrimary(false);
+    } else {
+      virtualInputBridge.setSecondary(false);
+    }
   };
 
   const handleDashDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -379,6 +546,7 @@ export function TouchControls({
       data-touch-scale={touchControlScale.toFixed(2)}
       data-touch-preset={touchLayout.preset}
       data-touch-action-mode={touchActionMode}
+      data-terraria-aim-stick={terrariaAimJoystickEnabled ? 'on' : 'off'}
       className="hud-overlay-clip pointer-events-none fixed inset-0 z-15 select-none"
     >
       {/* Group 1: Multi-Touch Virtual Movement Joystick */}
@@ -513,7 +681,7 @@ export function TouchControls({
         </div>
       </div>
 
-      {/* Group 3: Mode / Utility Strip (Serbest, Kaz/Saldır, Binek, Kanca, ATIL) */}
+      {/* Group 3: Mode / Utility Strip (Akıllı/Serbest, Kaz/Saldır, Binek, Kanca, ATIL) */}
       <div
         data-testid="touch-group-modes"
         className="pointer-events-none fixed"
@@ -632,7 +800,7 @@ export function TouchControls({
         </div>
       </div>
 
-      {/* Group 4: Primary Action Cluster (Saldır/Kaz, Özel/Koy, Zıpla) */}
+      {/* Group 4: Primary Action Cluster (Dual-Mode 360° Aim Sticks: Saldır/Kaz & Koy/Özel + Zıpla) */}
       <div
         data-testid="touch-group-actions"
         className="pointer-events-none fixed"
@@ -645,41 +813,113 @@ export function TouchControls({
         }}
       >
         <div className="pointer-events-auto flex items-end gap-1.5">
-          <button
-            type="button"
-            tabIndex={-1}
-            data-testid="touch-primary-btn"
-            aria-label="Saldır veya Kaz"
-            onPointerDown={handlePrimaryDown}
-            onPointerUp={handlePrimaryUp}
-            onPointerCancel={handlePrimaryUp}
-            className="touch-control-surface touch-btn-primary flex h-13 w-13 cursor-pointer flex-col items-center justify-center rounded-full border-2 border-[#f97316] bg-[#361608]/85 text-[#fed7aa] shadow-[0_4px_0_rgba(5,9,18,0.8)] active:scale-95 active:bg-[#54220c]"
-          >
-            <span className="text-sm leading-none" aria-hidden="true">
-              {combat.activeWeaponType ? '⚔' : '⛏'}
-            </span>
-            <span className="mt-0.5 font-mono text-[8.5px] font-extrabold uppercase">
-              {combat.activeWeaponType ? 'Saldır' : 'Kaz'}
-            </span>
-          </button>
+          {/* Primary Dual-Mode Button + 360° Aim Stick Ring (KAZ / SALDIR) */}
+          <div className="relative flex items-center justify-center">
+            <div
+              ref={primaryRingRef}
+              data-testid="touch-primary-aim-ring"
+              aria-hidden="true"
+              style={{
+                opacity: 0,
+                transform: 'translate(-50%, -50%) scale(0.75)',
+                transition: 'opacity 90ms ease-out, transform 90ms ease-out',
+              }}
+              className="pointer-events-none absolute top-1/2 left-1/2 z-0 flex h-[116px] w-[116px] items-center justify-center rounded-full border-2 border-[#facc15]/85 bg-[#2b1506]/45 shadow-[0_0_16px_rgba(250,204,21,0.3)]"
+            >
+              <span className="absolute top-1.5 font-mono text-[8px] font-bold text-[#fde047]/80">
+                ▲
+              </span>
+              <span className="absolute bottom-1.5 font-mono text-[8px] font-bold text-[#fde047]/80">
+                ▼
+              </span>
+              <span className="absolute left-1.5 font-mono text-[8px] font-bold text-[#fde047]/80">
+                ◀
+              </span>
+              <span className="absolute right-1.5 font-mono text-[8px] font-bold text-[#fde047]/80">
+                ▶
+              </span>
+              <div
+                ref={primaryThumbRef}
+                data-testid="touch-primary-aim-thumb"
+                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#fef08a] bg-[#f97316]/90 shadow-[0_2px_6px_rgba(0,0,0,0.75)]"
+              >
+                <div className="h-2.5 w-2.5 rounded-full bg-[#fef9c3]" />
+              </div>
+            </div>
 
-          <button
-            type="button"
-            tabIndex={-1}
-            data-testid="touch-secondary-btn"
-            aria-label="Özel Saldırı, Blok veya Blok Koy"
-            onPointerDown={handleSecondaryDown}
-            onPointerUp={handleSecondaryUp}
-            onPointerCancel={handleSecondaryUp}
-            className="touch-control-surface touch-btn-secondary flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded-full border-2 border-[#38bdf8] bg-[#0a223a]/85 text-[#bae6fd] shadow-[0_4px_0_rgba(5,9,18,0.8)] active:scale-95 active:bg-[#113557]"
-          >
-            <span className="text-xs leading-none" aria-hidden="true">
-              {isShieldEquipped ? '🛡' : combat.activeWeaponType ? '✦' : '🧱'}
-            </span>
-            <span className="mt-0.5 font-mono text-[8px] font-extrabold uppercase">
-              {isShieldEquipped ? 'Blok' : combat.activeWeaponType ? 'Özel' : 'Koy'}
-            </span>
-          </button>
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="touch-primary-btn"
+              aria-label="Saldır veya Kaz (Basılı tut ve 360° sürükle)"
+              onPointerDown={(e) => handleAimActionDown('primary', e)}
+              onPointerMove={(e) => handleAimActionMove('primary', e)}
+              onPointerUp={(e) => handleAimActionEnd('primary', e)}
+              onPointerCancel={(e) => handleAimActionEnd('primary', e)}
+              className="touch-control-surface touch-btn-primary relative z-10 flex h-13 w-13 cursor-pointer flex-col items-center justify-center rounded-full border-2 border-[#f97316] bg-[#361608]/85 text-[#fed7aa] shadow-[0_4px_0_rgba(5,9,18,0.8)] active:scale-95 active:bg-[#54220c]"
+            >
+              <span className="text-sm leading-none" aria-hidden="true">
+                {combat.activeWeaponType ? '⚔' : '⛏'}
+              </span>
+              <span className="mt-0.5 font-mono text-[8.5px] font-extrabold uppercase">
+                {combat.activeWeaponType ? 'Saldır' : 'Kaz'}
+              </span>
+            </button>
+          </div>
+
+          {/* Secondary Dual-Mode Button + 360° Aim Stick Ring (KOY / ÖZEL / BLOK) */}
+          <div className="relative flex items-center justify-center">
+            <div
+              ref={secondaryRingRef}
+              data-testid="touch-secondary-aim-ring"
+              aria-hidden="true"
+              style={{
+                opacity: 0,
+                transform: 'translate(-50%, -50%) scale(0.75)',
+                transition: 'opacity 90ms ease-out, transform 90ms ease-out',
+              }}
+              className="pointer-events-none absolute top-1/2 left-1/2 z-0 flex h-[112px] w-[112px] items-center justify-center rounded-full border-2 border-[#34d399]/85 bg-[#072636]/45 shadow-[0_0_16px_rgba(56,189,248,0.3)]"
+            >
+              <span className="absolute top-1.5 font-mono text-[8px] font-bold text-[#6ee7b7]/80">
+                ▲
+              </span>
+              <span className="absolute bottom-1.5 font-mono text-[8px] font-bold text-[#6ee7b7]/80">
+                ▼
+              </span>
+              <span className="absolute left-1.5 font-mono text-[8px] font-bold text-[#6ee7b7]/80">
+                ◀
+              </span>
+              <span className="absolute right-1.5 font-mono text-[8px] font-bold text-[#6ee7b7]/80">
+                ▶
+              </span>
+              <div
+                ref={secondaryThumbRef}
+                data-testid="touch-secondary-aim-thumb"
+                className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#a7f3d0] bg-[#0ea5e9]/90 shadow-[0_2px_6px_rgba(0,0,0,0.75)]"
+              >
+                <div className="h-2 w-2 rounded-full bg-[#e0f2fe]" />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="touch-secondary-btn"
+              aria-label="Özel Saldırı, Blok veya Blok Koy (Basılı tut ve 360° sürükle)"
+              onPointerDown={(e) => handleAimActionDown('secondary', e)}
+              onPointerMove={(e) => handleAimActionMove('secondary', e)}
+              onPointerUp={(e) => handleAimActionEnd('secondary', e)}
+              onPointerCancel={(e) => handleAimActionEnd('secondary', e)}
+              className="touch-control-surface touch-btn-secondary relative z-10 flex h-12 w-12 cursor-pointer flex-col items-center justify-center rounded-full border-2 border-[#38bdf8] bg-[#0a223a]/85 text-[#bae6fd] shadow-[0_4px_0_rgba(5,9,18,0.8)] active:scale-95 active:bg-[#113557]"
+            >
+              <span className="text-xs leading-none" aria-hidden="true">
+                {isShieldEquipped ? '🛡' : combat.activeWeaponType ? '✦' : '🧱'}
+              </span>
+              <span className="mt-0.5 font-mono text-[8px] font-extrabold uppercase">
+                {isShieldEquipped ? 'Blok' : combat.activeWeaponType ? 'Özel' : 'Koy'}
+              </span>
+            </button>
+          </div>
 
           <button
             type="button"

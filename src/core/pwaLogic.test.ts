@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   getObsoleteCacheNames,
+  isPreviewHost,
   PWA_CACHE_NAME,
   PWA_CACHE_PREFIX,
   shouldRegisterServiceWorker,
@@ -85,21 +86,36 @@ test('v4.0.0 shouldRegisterServiceWorker allows registration ONLY in production 
     }),
     true
   );
+
+  // Never register on Cloud Run / AI Studio preview domains (*.run.app)
+  assert.equal(isPreviewHost('ais-pre-abc123.europe-west3.run.app'), true);
+  assert.equal(isPreviewHost('ais-dev-abc123.europe-west3.run.app'), true);
+  assert.equal(isPreviewHost('elemental-rpg.vercel.app'), false);
+  assert.equal(
+    shouldRegisterServiceWorker({
+      isProd: true,
+      hasServiceWorker: true,
+      isSecureContext: true,
+      protocol: 'https:',
+      hostname: 'ais-pre-abc123.europe-west3.run.app',
+    }),
+    false
+  );
 });
 
-test('v4.6.4 getObsoleteCacheNames purges older elemental-rpg caches while preserving active cache and foreign caches', () => {
-  assert.equal(PWA_CACHE_NAME, 'elemental-rpg-v4.6.4');
+test('v5.1.5 getObsoleteCacheNames purges older elemental-rpg caches while preserving active cache and foreign caches', () => {
+  assert.equal(PWA_CACHE_NAME, 'elemental-rpg-v5.1.5');
   assert.equal(PWA_CACHE_PREFIX, 'elemental-rpg-');
 
   const existing = [
-    'elemental-rpg-v4.0.0',
-    'elemental-rpg-v4.6.3',
-    'elemental-rpg-v4.6.4',
+    'elemental-rpg-v5.1.3',
+    'elemental-rpg-v5.1.4',
+    'elemental-rpg-v5.1.5',
     'third-party-unrelated-cache',
   ];
 
   const obsolete = getObsoleteCacheNames(existing, PWA_CACHE_NAME);
-  assert.deepEqual(obsolete, ['elemental-rpg-v4.0.0', 'elemental-rpg-v4.6.3']);
+  assert.deepEqual(obsolete, ['elemental-rpg-v5.1.3', 'elemental-rpg-v5.1.4']);
 });
 
 test('v4.0.2 public/manifest.webmanifest, public/manifest.json, public/sw.js, and local PNG/SVG icons satisfy fullscreen offline PWA contract', () => {
@@ -142,10 +158,14 @@ test('v4.0.2 public/manifest.webmanifest, public/manifest.json, public/sw.js, an
   }
 
   const swContent = fs.readFileSync(swPath, 'utf8');
-  assert.ok(swContent.includes("const CACHE_NAME = 'elemental-rpg-v4.6.4'"));
+  assert.ok(swContent.includes("const CACHE_NAME = 'elemental-rpg-v5.1.5'"));
   assert.ok(swContent.includes("'./icon-192.png'"));
   assert.ok(swContent.includes("'./icon-512.png'"));
   assert.ok(swContent.includes('caches.delete'));
+  assert.ok(swContent.includes("'.run.app'"));
+  assert.ok(swContent.includes("'/@vite'"));
+  assert.ok(swContent.includes("'/src/'"));
+  assert.ok(swContent.includes("request.mode === 'navigate'"));
   assert.ok(!/https?:\/\//i.test(swContent), 'sw.js must not reference external URLs');
 
   const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');

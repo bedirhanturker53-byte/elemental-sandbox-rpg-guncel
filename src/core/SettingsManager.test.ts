@@ -415,3 +415,82 @@ test('v4.6.1 SettingsManager persists enablePlaytestPlugin (default false), togg
   reloaded.resetDefaults();
   assert.equal(reloaded.isPlaytestPluginEnabled(), false);
 });
+
+test('v4.7.2 SettingsManager persists terrariaAimJoystick & smartCursorEnabled (both default true), toggles cleanly, and resets to true', () => {
+  const bus = new TypedEventBus<AppEventMap>();
+  const storage = createMemoryStorage();
+  const logger = new ErrorLogger();
+  const manager = new SettingsManager(bus, storage, logger);
+
+  const scopes: SettingsChangeScope[] = [];
+  bus.on('settings:changed', ({ scope }) => {
+    scopes.push(scope);
+  });
+
+  assert.equal(DEFAULT_SETTINGS.terrariaAimJoystick, true);
+  assert.equal(DEFAULT_SETTINGS.smartCursorEnabled, true);
+  assert.equal(manager.isTerrariaAimJoystickEnabled(), true);
+  assert.equal(manager.isSmartCursorEnabled(), true);
+
+  manager.setTerrariaAimJoystick(false);
+  manager.setSmartCursorEnabled(false);
+  assert.equal(manager.isTerrariaAimJoystickEnabled(), false);
+  assert.equal(manager.isSmartCursorEnabled(), false);
+  assert.deepEqual(scopes, ['controls', 'controls']);
+
+  // Idempotent calls emit nothing extra
+  manager.setTerrariaAimJoystick(false);
+  manager.setSmartCursorEnabled(false);
+  assert.deepEqual(scopes, ['controls', 'controls']);
+
+  const reloaded = new SettingsManager(bus, storage, logger);
+  assert.equal(reloaded.isTerrariaAimJoystickEnabled(), false);
+  assert.equal(reloaded.isSmartCursorEnabled(), false);
+
+  reloaded.toggleTerrariaAimJoystick();
+  reloaded.toggleSmartCursorEnabled();
+  assert.equal(reloaded.isTerrariaAimJoystickEnabled(), true);
+  assert.equal(reloaded.isSmartCursorEnabled(), true);
+
+  reloaded.setTerrariaAimJoystick(false);
+  reloaded.setSmartCursorEnabled(false);
+  reloaded.resetDefaults();
+  assert.equal(reloaded.isTerrariaAimJoystickEnabled(), true);
+  assert.equal(reloaded.isSmartCursorEnabled(), true);
+});
+
+test('v4.7.7 SettingsManager persists showBottomShortcutBar (default false), toggles cleanly, and resets to false', () => {
+  const bus = new TypedEventBus<AppEventMap>();
+  const storage = createMemoryStorage();
+  const logger = new ErrorLogger();
+  const manager = new SettingsManager(bus, storage, logger);
+
+  const scopes: SettingsChangeScope[] = [];
+  bus.on('settings:changed', ({ scope }) => {
+    scopes.push(scope);
+  });
+
+  assert.equal(DEFAULT_SETTINGS.showBottomShortcutBar, false);
+  assert.equal(manager.isBottomShortcutBarEnabled(), false);
+  assert.equal(manager.getSettings().showBottomShortcutBar, false);
+
+  manager.setShowBottomShortcutBar(true);
+  assert.equal(manager.isBottomShortcutBarEnabled(), true);
+  assert.deepEqual(scopes, ['appearance']);
+
+  // Idempotent call emits nothing extra
+  manager.setShowBottomShortcutBar(true);
+  assert.deepEqual(scopes, ['appearance']);
+
+  const reloaded = new SettingsManager(bus, storage, logger);
+  assert.equal(reloaded.isBottomShortcutBarEnabled(), true);
+
+  reloaded.toggleShowBottomShortcutBar();
+  assert.equal(reloaded.isBottomShortcutBarEnabled(), false);
+
+  reloaded.setShowBottomShortcutBar(true);
+  reloaded.resetDefaults();
+  assert.equal(reloaded.isBottomShortcutBarEnabled(), false);
+});
+
+

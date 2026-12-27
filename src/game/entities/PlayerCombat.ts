@@ -16,6 +16,7 @@ import type {
 } from '../../data/types';
 import { getSetElementDamageBonus } from '../../systems/armorSetLogic';
 import type { CharacterStatsSystem } from '../../systems/CharacterStatsSystem';
+import { resolveAimStickDirection } from '../../systems/SmartCursor';
 import {
   computeBowChargeRatio,
   computeToolMeleeAttackDamage,
@@ -377,6 +378,23 @@ export class PlayerCombat {
     const originX = body.x + body.width / 2;
     const originY = body.y + body.height * 0.45;
 
+    if (virtualInputBridge.isAimStickActive() && this.activeTouchPointerId === null) {
+      const aimDir = resolveAimStickDirection(
+        {
+          aimX: virtualInputBridge.aimStickDirX,
+          aimY: virtualInputBridge.aimStickDirY,
+          angleRad: virtualInputBridge.aimStickAngleRad,
+          magnitude: virtualInputBridge.aimStickMagnitude,
+          inDeadzone: virtualInputBridge.aimStickInDeadzone,
+        },
+        body.facing
+      );
+      return {
+        x: originX + aimDir.dirX * 160,
+        y: originY + aimDir.dirY * 160,
+      };
+    }
+
     if (virtualInputBridge.activeInputMode === 'touch' && this.activeTouchPointerId === null) {
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const recentAim = virtualInputBridge.getRecentWorldAim(nowMs, 4000);
@@ -596,6 +614,28 @@ export class PlayerCombat {
           primaryHeld = true;
           primaryJustPressed = !this.bowCharging;
         }
+      } else if (this.normalCooldownMs <= 0) {
+        primaryHeld = true;
+        primaryJustPressed = true;
+      }
+    }
+
+    // v4.7.2: Terraria Mobile 360° Aim Stick continuous weapon attack & projectile firing
+    const aimStickCombatAutoFire =
+      !botActive &&
+      virtualInputBridge.isAimStickActive('primary') &&
+      weaponType !== null;
+    if (aimStickCombatAutoFire) {
+      if (weaponType === 'bow') {
+        if (this.bowCharging && this.bowChargeMs >= 260) {
+          primaryHeld = false;
+          primaryJustReleased = true;
+        } else {
+          primaryHeld = true;
+          primaryJustPressed = !this.bowCharging;
+        }
+      } else if (weaponType === 'yoyo') {
+        primaryHeld = true;
       } else if (this.normalCooldownMs <= 0) {
         primaryHeld = true;
         primaryJustPressed = true;
@@ -1077,7 +1117,12 @@ export class PlayerCombat {
     this.touchCanvasJustPressed = false;
     this.touchCanvasJustReleased = false;
 
-    this.drawPlayerCombatOverlays(originX, originY, aimAngle);
+    this.drawPlayerCombatOverlays(
+      originX,
+      originY,
+      aimAngle,
+      aimStickCombatAutoFire
+    );
     this.updateCombatGraphics(dtSec);
     this.updatePlayerLabels(dtSec);
 
@@ -4944,6 +4989,18 @@ export class PlayerCombat {
   }
 
   private resolveAimAngle(originX: number, originY: number, facing: 'left' | 'right'): number {
+    if (virtualInputBridge.isAimStickActive() && this.activeTouchPointerId === null) {
+      return resolveAimStickDirection(
+        {
+          aimX: virtualInputBridge.aimStickDirX,
+          aimY: virtualInputBridge.aimStickDirY,
+          angleRad: virtualInputBridge.aimStickAngleRad,
+          magnitude: virtualInputBridge.aimStickMagnitude,
+          inDeadzone: virtualInputBridge.aimStickInDeadzone,
+        },
+        facing
+      ).angleRad;
+    }
     if (virtualInputBridge.activeInputMode === 'touch' && this.activeTouchPointerId === null) {
       const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const recentAim = virtualInputBridge.getRecentWorldAim(nowMs, 3500);
@@ -4974,8 +5031,33 @@ export class PlayerCombat {
     return Math.atan2(dy, dx);
   }
 
-  private drawPlayerCombatOverlays(originX: number, originY: number, aimAngle: number): void {
+  private drawPlayerCombatOverlays(
+    originX: number,
+    originY: number,
+    aimAngle: number,
+    showAimStickRay = false
+  ): void {
     this.hudOverlayGraphics.clear();
+
+    // v4.7.2: Crisp pixel-art dashed aim direction ray when dragging the SALDIR aim stick with a weapon
+    if (showAimStickRay) {
+      const cosA = Math.cos(aimAngle);
+      const sinA = Math.sin(aimAngle);
+      for (let dist = 14; dist <= 68; dist += 6) {
+        const sx = Math.round(originX + cosA * dist) - 1;
+        const sy = Math.round(originY + sinA * dist) - 1;
+        this.hudOverlayGraphics.fillStyle(0x0b0f19, 0.65);
+        this.hudOverlayGraphics.fillRect(sx - 1, sy - 1, 4, 4);
+        this.hudOverlayGraphics.fillStyle(0xfbbf24, 0.88);
+        this.hudOverlayGraphics.fillRect(sx, sy, 2, 2);
+      }
+      const tipX = Math.round(originX + cosA * 74);
+      const tipY = Math.round(originY + sinA * 74);
+      this.hudOverlayGraphics.fillStyle(0x0b0f19, 0.78);
+      this.hudOverlayGraphics.fillRect(tipX - 3, tipY - 3, 6, 6);
+      this.hudOverlayGraphics.fillStyle(0xfef08a, 0.96);
+      this.hudOverlayGraphics.fillRect(tipX - 2, tipY - 2, 4, 4);
+    }
 
     if (this.bowCharging) {
       const ratio = computeBowChargeRatio(this.bowChargeMs);

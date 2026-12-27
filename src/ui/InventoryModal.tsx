@@ -837,7 +837,7 @@ export function InventoryModal({
   const activeSetBonuses = derived.activeSetBonuses.filter((b) => b.active);
   const masteryList = lifeSystems ? Object.values(lifeSystems.masteries) : [];
 
-  const renderEquipSlot = (slotKey: EquipmentSlotKey) => {
+  const renderEquipSlot = (slotKey: EquipmentSlotKey, customTitle?: string) => {
     const slot = snapshot.equipment[slotKey] ?? null;
     const ref: SlotRef = { container: 'equipment', slotKey };
     const isSel = isSameSlotRef(selectedRef, ref);
@@ -848,7 +848,7 @@ export function InventoryModal({
         size="sm"
         selected={isSel}
         testId={`equip-slot-${slotKey}`}
-        title={EQUIPMENT_SLOT_LABELS[slotKey]}
+        title={customTitle ?? EQUIPMENT_SLOT_LABELS[slotKey]}
         placeholderIcon={renderEquipmentGhostIcon(slotKey)}
         draggable={Boolean(slot)}
         onClick={(e) => handleSlotClick(e, ref, slot)}
@@ -872,51 +872,54 @@ export function InventoryModal({
         closeBtnTestId="inventory-close-btn"
         icon={<span className="text-base">🎒</span>}
         title={activeChest ? `Envanter & ${activeChest.name}` : 'Karakter & Envanter'}
-        subtitle={`Seviye ${combat.level} · ${combat.xp}/${combat.xpToNextLevel} XP · ${mainUsedCount}/${mainCapacity} Çanta`}
         accentHex="#f2b749"
-        maxWidthClass={activeChest ? 'max-w-[1280px]' : 'max-w-[1120px]'}
+        maxWidthClass={activeChest ? 'max-w-[1320px]' : 'max-w-[1180px]'}
         heightClass="max-h-[94dvh]"
         onClose={onClose}
-        footer={
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex flex-wrap items-center gap-2.5 font-mono">
-              <div className="flex items-center gap-2 border border-[#2d4062] bg-[#091122] px-2 py-0.5">
-                <span className="font-bold text-[#fbbf24]">{walletCoins.gold}A</span>
-                <span className="font-bold text-[#cbd5e1]">{walletCoins.silver}G</span>
-                <span className="font-bold text-[#d97706]">{walletCoins.copper}B</span>
-              </div>
-              <div className="flex items-center gap-1 border border-[#7c3aed]/60 bg-[#1a1030] px-2 py-0.5 font-bold text-[#d8b4fe]">
-                <span>◆</span>
-                <span>{combat.wallet.ancientTokens} Kadim Jeton</span>
-              </div>
+        headerRight={
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+            <div
+              className="flex items-center gap-2 rounded-md border border-[#2d4062] bg-[#091122] px-2.5 py-1"
+              title="Cüzdan (Altın · Gümüş · Bakır)"
+            >
+              <span className="font-bold text-[#fbbf24]">{walletCoins.gold}A</span>
+              <span className="font-bold text-[#cbd5e1]">{walletCoins.silver}G</span>
+              <span className="font-bold text-[#d97706]">{walletCoins.copper}B</span>
             </div>
-            <div className="text-[10px] text-[#8da6cb]">
-              Shift+Tık: Kuşan/Sadak · Ctrl/Alt+Tık: Hızlı Çöp · Sağ Tık: Böl/Aktar · Esc: Kapat
+            <div
+              className="hidden items-center gap-1 rounded-md border border-[#7c3aed]/60 bg-[#1a1030] px-2.5 py-1 font-bold text-[#d8b4fe] sm:flex"
+              title="Kadim Jeton"
+            >
+              <span>◆</span>
+              <span>{combat.wallet.ancientTokens}</span>
             </div>
+            <span className="hidden rounded-md border border-[#2f456b] bg-[#0b1426] px-2.5 py-1 font-bold text-[#cbd5e1] md:inline-block">
+              Sv.{combat.level} · {mainUsedCount}/{mainCapacity}
+            </span>
           </div>
         }
       >
         <div
-          className={`grid grid-cols-1 gap-3 p-3 ${
+          className={`grid grid-cols-1 gap-3.5 p-3.5 sm:p-4 ${
             activeChest
-              ? 'md:grid-cols-[310px_1fr] lg:grid-cols-[332px_1fr_268px]'
-              : 'md:grid-cols-[316px_1fr] lg:grid-cols-[342px_1fr]'
+              ? 'md:grid-cols-[344px_1fr] lg:grid-cols-[364px_1fr_276px]'
+              : 'md:grid-cols-[348px_1fr] lg:grid-cols-[376px_1fr]'
           }`}
         >
-          {/* LEFT PANEL: Live Paper-Doll Showcase + 3-Tab Character Info (Zero-Scroll Compact!) */}
-          <div className="flex flex-col gap-2.5">
+          {/* LEFT PANEL: Live Paper-Doll Showcase + Compact Auxiliary Slots + 3-Tab Character Info */}
+          <div className="flex flex-col gap-3">
             {/* Upper Half: Live Paper-Doll Pedestal Flanked by 3 Armor & 4 Accessory Slots */}
             <section
               data-testid="equipment-panel"
-              className="rpg-subpanel p-2.5"
+              className="rpg-subpanel p-3"
             >
               <div
                 data-testid="paper-doll-showcase"
-                className="flex items-stretch justify-between gap-2"
+                className="flex items-stretch justify-between gap-2.5"
               >
                 {/* Left Vertical Rail: 3 Armor Slots */}
                 <div className="flex flex-col justify-center gap-2">
-                  {ARMOR_LEFT_SLOTS.map(renderEquipSlot)}
+                  {ARMOR_LEFT_SLOTS.map((k) => renderEquipSlot(k))}
                 </div>
 
                 {/* Center Live Pixel Hero Pedestal */}
@@ -932,12 +935,12 @@ export function InventoryModal({
                 />
 
                 {/* Right Vertical Rail: 4 Accessory Slots */}
-                <div className="flex flex-col justify-between gap-1">
-                  {ACCESSORY_RIGHT_SLOTS.map(renderEquipSlot)}
+                <div className="flex flex-col justify-between gap-1.5">
+                  {ACCESSORY_RIGHT_SLOTS.map((k) => renderEquipSlot(k))}
                 </div>
               </div>
 
-              {/* v3.3.0 Companion Pet, Mount & v3.6.2 Offhand Light Paper-Doll Row */}
+              {/* Companion, Mount, Offhand Light & Storage Slots (descriptions moved to hover tooltips) */}
               {(() => {
                 const petSlot = snapshot.equipment.pet ?? null;
                 const petDef = petSlot ? getItemById(petSlot.itemId) : undefined;
@@ -948,80 +951,106 @@ export function InventoryModal({
                 return (
                   <div
                     data-testid="companion-mount-slots"
-                    className="mt-2 flex flex-col gap-1.5"
+                    className="mt-3 flex flex-col gap-2"
                   >
                     <div
                       data-testid="offhand-light-strip"
-                      className="flex items-center gap-2 border border-[#78511a] bg-[#191208] px-1.5 py-1"
+                      className="grid grid-cols-3 gap-2 rounded-md border border-[#2b4064] bg-[#091224] p-2"
                     >
-                      {renderEquipSlot('offhand')}
-                      <div className="min-w-0 flex-1 leading-tight">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[9.5px] font-extrabold tracking-wide text-[#fbbf24] uppercase">
-                            🔦 Yan El (Işık)
-                          </span>
-                          <span className="font-mono text-[8.5px] text-[#f59e0b]">
-                            {offhandDef ? 'Aydınlatma Aktif' : 'Meşale / Fener'}
-                          </span>
-                        </div>
-                        <div className="truncate text-[10px] font-semibold text-[#fef3c7]">
-                          {offhandDef ? offhandDef.name : 'Boş — Kazma tutarken mağara ışığı'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <div className="flex items-center gap-1.5 border border-[#244745] bg-[#081720] p-1">
-                        {renderEquipSlot('pet')}
-                        <div className="min-w-0 flex-1 leading-tight">
-                          <div className="text-[9.5px] font-extrabold tracking-wide text-[#6ee7b7] uppercase">
-                            🐾 Yoldaş
-                          </div>
-                          <div className="truncate text-[10px] font-semibold text-[#e2eefb]">
-                            {petDef ? petDef.name : 'Boş'}
-                          </div>
-                          <div className="truncate font-mono text-[8.5px] text-[#7ca4a8]">
-                            {petDef ? 'Işık & Pasif Aktif' : 'Işık + Pasif'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 border border-[#4a3921] bg-[#17130b] p-1">
-                        {renderEquipSlot('mount')}
-                        <div className="min-w-0 flex-1 leading-tight">
-                          <div className="text-[9.5px] font-extrabold tracking-wide text-[#fde68a] uppercase">
-                            🐎 Binek
-                          </div>
-                          <div className="truncate text-[10px] font-semibold text-[#fef3c7]">
-                            {mountDef ? mountDef.name : 'Boş'}
-                          </div>
-                          <div className="truncate font-mono text-[8.5px] text-[#b89b6a]">
-                            {mountDef ? '[V] Çağır / İn' : '[V] Binek Yuvası'}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* v3.7.1 Storage Equipment Row: Backpack (+10/+20/+30) + Ore Pouch + Herb Pouch */}
-                    <div
-                      data-testid="storage-bags-equip-strip"
-                      className="grid grid-cols-3 gap-1 border border-[#2b4064] bg-[#091224] p-1"
-                    >
-                      <div className="flex flex-col items-center gap-0.5">
-                        {renderEquipSlot('backpack')}
-                        <span className="truncate text-[8.5px] font-bold text-[#fde68a]">
-                          🎒 {mainCapacity} Yuva
+                      <div
+                        className="flex flex-col items-center gap-1"
+                        title={
+                          offhandDef
+                            ? `Yan El Işığı: ${offhandDef.name} (Aydınlatma Aktif)`
+                            : 'Yan El (Işık) — Meşale veya fener kuşanarak kazma tutarken mağarayı aydınlat'
+                        }
+                      >
+                        {renderEquipSlot(
+                          'offhand',
+                          offhandDef
+                            ? `Yan El: ${offhandDef.name}`
+                            : 'Yan El (Işık) — Kazma tutarken mağara ışığı için meşale veya fener tak'
+                        )}
+                        <span className="max-w-full truncate text-xs font-bold text-[#fbbf24]">
+                          🔦 {offhandDef ? offhandDef.name : 'Yan El'}
                         </span>
                       </div>
-                      <div className="flex flex-col items-center gap-0.5">
-                        {renderEquipSlot('oreBag')}
-                        <span className="truncate text-[8.5px] font-bold text-[#7dd3fc]">
+                      <div
+                        className="flex flex-col items-center gap-1"
+                        title={
+                          petDef
+                            ? `Yoldaş: ${petDef.name} (Işık ve Pasif Aktif)`
+                            : 'Yoldaş Yuvası — Işık ve pasif bonus veren yoldaş kuşan'
+                        }
+                      >
+                        {renderEquipSlot(
+                          'pet',
+                          petDef
+                            ? `Yoldaş: ${petDef.name}`
+                            : 'Yoldaş Yuvası — Işık ve pasif bonus için yoldaş tak'
+                        )}
+                        <span className="max-w-full truncate text-xs font-bold text-[#6ee7b7]">
+                          🐾 {petDef ? petDef.name : 'Yoldaş'}
+                        </span>
+                      </div>
+                      <div
+                        className="flex flex-col items-center gap-1"
+                        title={
+                          mountDef
+                            ? `Binek: ${mountDef.name} ([V] ile çağır veya in)`
+                            : 'Binek Yuvası — Binek kuşanıp [V] tuşuyla çağırabilirsin'
+                        }
+                      >
+                        {renderEquipSlot(
+                          'mount',
+                          mountDef
+                            ? `Binek: ${mountDef.name} ([V] Çağır / İn)`
+                            : 'Binek Yuvası — [V] tuşuyla hızlı binek çağır'
+                        )}
+                        <span className="max-w-full truncate text-xs font-bold text-[#fde68a]">
+                          🐎 {mountDef ? mountDef.name : 'Binek'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Storage Equipment Row: Backpack + Ore Pouch + Herb Pouch */}
+                    <div
+                      data-testid="storage-bags-equip-strip"
+                      className="grid grid-cols-3 gap-2 rounded-md border border-[#2b4064] bg-[#091224] p-2"
+                    >
+                      <div
+                        className="flex flex-col items-center gap-1"
+                        title={`Sırt Çantası — Ana çanta kapasitesi: ${mainCapacity} yuva`}
+                      >
+                        {renderEquipSlot(
+                          'backpack',
+                          `Sırt Çantası (${mainCapacity} Yuva) — Daha büyük çanta takarak +10/+20/+30 yuva kazan`
+                        )}
+                        <span className="truncate font-mono text-xs font-bold text-[#fde68a]">
+                          🎒 {mainCapacity}
+                        </span>
+                      </div>
+                      <div
+                        className="flex flex-col items-center gap-1"
+                        title="Maden Çantası — Cevher, külçe ve taşları otomatik depolar"
+                      >
+                        {renderEquipSlot(
+                          'oreBag',
+                          'Maden Çantası — Cevher, külçe ve değerli taşları otomatik toplar'
+                        )}
+                        <span className="truncate font-mono text-xs font-bold text-[#7dd3fc]">
                           ⛏ {oreBagEquipped ? `${oreUsedCount}/${SPECIALTY_POUCH_SIZE}` : 'Maden'}
                         </span>
                       </div>
-                      <div className="flex flex-col items-center gap-0.5">
-                        {renderEquipSlot('herbBag')}
-                        <span className="truncate text-[8.5px] font-bold text-[#6ee7b7]">
+                      <div
+                        className="flex flex-col items-center gap-1"
+                        title="Bitki Çantası — Şifalı bitki, tohum ve mantarları otomatik depolar"
+                      >
+                        {renderEquipSlot(
+                          'herbBag',
+                          'Bitki Çantası — Şifalı bitki, tohum ve mantarları otomatik toplar'
+                        )}
+                        <span className="truncate font-mono text-xs font-bold text-[#6ee7b7]">
                           🌿 {herbBagEquipped ? `${herbUsedCount}/${SPECIALTY_POUCH_SIZE}` : 'Bitki'}
                         </span>
                       </div>
@@ -1032,7 +1061,7 @@ export function InventoryModal({
                         type="button"
                         data-testid="linked-chest-open-btn"
                         onClick={() => eventBus.emit('UI_COMMAND', { type: 'LINKED_CHEST_OPEN' })}
-                        className={`flex w-full cursor-pointer items-center justify-between gap-2 border px-2 py-1 text-[10px] font-bold transition-colors ${
+                        className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-xs font-bold transition-colors ${
                           linkedChestPos
                             ? 'border-[#a855f7] bg-[#24103f] text-[#f3e8ff] hover:border-[#d8b4fe] hover:bg-[#321659]'
                             : 'border-[#4c2c73] bg-[#160b26] text-[#c4b5fd] hover:border-[#9333ea]'
@@ -1042,10 +1071,10 @@ export function InventoryModal({
                           🔮{' '}
                           {linkedChestPos
                             ? `Bağlı Sandık (${linkedChestPos.x}, ${linkedChestPos.y})`
-                            : 'Boyutsal Kese (Bağsız)'}
+                            : 'Boyutsal Kese'}
                         </span>
-                        <span className="shrink-0 font-mono text-[9px] text-[#fde68a]">
-                          {linkedChestPos ? 'Uzaktan Aç' : 'Sandığa Sağ Tık'}
+                        <span className="shrink-0 font-mono text-xs text-[#fde68a]">
+                          {linkedChestPos ? 'Aç' : 'Bağsız'}
                         </span>
                       </button>
                     )}
@@ -1054,27 +1083,27 @@ export function InventoryModal({
               })()}
 
               {/* Compact Active Held Item Strip */}
-              <div className="mt-2 flex items-center gap-2 border border-[#293c5e] bg-[#091223] px-2 py-1.5">
+              <div className="mt-2.5 flex items-center gap-2.5 rounded-md border border-[#293c5e] bg-[#091223] px-2.5 py-2">
                 {activeHotbarSlot && activeHotbarDef ? (
                   <>
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center border border-[#f2b749]/60 bg-[#0d172c]">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#f2b749]/60 bg-[#0d172c]">
                       <PixelIcon
                         iconKey={activeHotbarDef.iconKey}
-                        size={20}
+                        size={22}
                         alt={activeHotbarDef.name}
                         className="pixel-icon"
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1 text-[11px] font-bold leading-tight text-[#f8fafc]">
+                      <div className="flex items-center gap-1.5 text-xs font-bold leading-tight text-[#f8fafc]">
                         <span className="truncate">{activeHotbarDef.name}</span>
                         {activeHotbarSlot.upgradeLevel > 0 && (
-                          <span className="font-mono text-[10px] text-[#fde68a]">
+                          <span className="font-mono text-xs text-[#fde68a]">
                             +{activeHotbarSlot.upgradeLevel}
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 font-mono text-[9.5px] text-[#9cb3d4]">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-xs text-[#9cb3d4]">
                         {activeHotbarDef.baseDamage !== undefined && activeHotbarDef.baseDamage > 0 && (
                           <span className="text-[#fca5a5]">
                             ⚔ {activeHotbarDef.baseDamage + (activeHotbarUpgrade?.damageBonus ?? 0)}
@@ -1093,32 +1122,32 @@ export function InventoryModal({
                         )}
                       </div>
                     </div>
-                    <span className="shrink-0 font-mono text-[9px] text-[#7c95ba]">
-                      Yuva {snapshot.selectedIndex + 1}
+                    <span className="shrink-0 font-mono text-xs text-[#7c95ba]">
+                      #{snapshot.selectedIndex + 1}
                     </span>
                   </>
                 ) : (
-                  <div className="flex w-full items-center justify-between text-[10.5px] text-[#6d85aa]">
-                    <span>Eldeki Eşya: Boş el</span>
-                    <span className="font-mono text-[9.5px]">Yuva {snapshot.selectedIndex + 1}</span>
+                  <div className="flex w-full items-center justify-between text-xs text-[#7c95ba]">
+                    <span>Eldeki: Boş el</span>
+                    <span className="font-mono">#{snapshot.selectedIndex + 1}</span>
                   </div>
                 )}
               </div>
             </section>
 
-            {/* Lower Half: 3-Tab Compact Character Info (Savaş | Nitelik | Meslek) */}
+            {/* Lower Half: 3-Tab Character Info (Savaş | Nitelik | Meslek) with non-truncating layout */}
             <section
               data-testid="inventory-char-tabs"
-              className="rpg-subpanel flex flex-col p-2.5"
+              className="rpg-subpanel flex flex-col p-3"
             >
               {/* 3-Tab Header */}
-              <div className="mb-2 grid grid-cols-3 gap-1 border-b border-[#253757] pb-2">
+              <div className="mb-2.5 grid grid-cols-3 gap-1.5 border-b border-[#253757] pb-2.5">
                 <button
                   type="button"
                   data-testid="inventory-tab-combat"
                   aria-pressed={charTab === 'combat'}
                   onClick={() => setCharTab('combat')}
-                  className={`cursor-pointer border px-2 py-1 text-[10.5px] font-extrabold tracking-wide ${
+                  className={`cursor-pointer rounded-md border px-2 py-1.5 text-xs font-extrabold tracking-wide ${
                     charTab === 'combat'
                       ? 'border-[#f2b749] bg-[#36260c] text-[#fef08a]'
                       : 'border-[#253757] bg-[#0b1426] text-[#94accf] hover:border-[#4b6a9c] hover:text-white'
@@ -1131,7 +1160,7 @@ export function InventoryModal({
                   data-testid="inventory-tab-stats"
                   aria-pressed={charTab === 'stats'}
                   onClick={() => setCharTab('stats')}
-                  className={`relative flex cursor-pointer items-center justify-center gap-1 border px-2 py-1 text-[10.5px] font-extrabold tracking-wide ${
+                  className={`relative flex cursor-pointer items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-xs font-extrabold tracking-wide ${
                     charTab === 'stats'
                       ? 'border-[#f2b749] bg-[#36260c] text-[#fef08a]'
                       : 'border-[#253757] bg-[#0b1426] text-[#94accf] hover:border-[#4b6a9c] hover:text-white'
@@ -1141,7 +1170,7 @@ export function InventoryModal({
                   {combat.unspentStatPoints > 0 && (
                     <span
                       data-testid="inventory-unspent-badge"
-                      className="border border-[#facc15] bg-[#713f12] px-1 font-mono text-[9px] font-black leading-tight text-[#fef08a] shadow-[0_0_6px_rgba(250,204,21,0.65)]"
+                      className="rounded border border-[#facc15] bg-[#713f12] px-1 font-mono text-xs font-black leading-tight text-[#fef08a]"
                     >
                       +{combat.unspentStatPoints}
                     </span>
@@ -1152,7 +1181,7 @@ export function InventoryModal({
                   data-testid="inventory-tab-professions"
                   aria-pressed={charTab === 'professions'}
                   onClick={() => setCharTab('professions')}
-                  className={`cursor-pointer border px-2 py-1 text-[10.5px] font-extrabold tracking-wide ${
+                  className={`cursor-pointer rounded-md border px-2 py-1.5 text-xs font-extrabold tracking-wide ${
                     charTab === 'professions'
                       ? 'border-[#f2b749] bg-[#36260c] text-[#fef08a]'
                       : 'border-[#253757] bg-[#0b1426] text-[#94accf] hover:border-[#4b6a9c] hover:text-white'
@@ -1162,40 +1191,40 @@ export function InventoryModal({
                 </button>
               </div>
 
-              {/* Fixed-height Tab Content Area (keeps total modal height compact & zero-scroll!) */}
-              <div className="min-h-[184px]">
+              {/* Tab Content Area */}
+              <div className="min-h-[196px]">
                 {charTab === 'combat' && (
-                  <div data-testid="equipment-stats-summary" className="flex flex-col gap-2">
-                    <div className="grid grid-cols-2 gap-1 text-[10.5px]">
-                      <div className="flex items-center justify-between border border-[#243656] bg-[#0b1426] px-2 py-1">
+                  <div data-testid="equipment-stats-summary" className="flex flex-col gap-2.5">
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-[#243656] bg-[#0b1426] px-2.5 py-1.5">
                         <span className="text-[#fca5a5]">❤ Can</span>
                         <span className="font-mono font-bold text-white">
                           {Math.round(combat.hp)}/{combat.maxHealth}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between border border-[#243656] bg-[#0b1426] px-2 py-1">
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-[#243656] bg-[#0b1426] px-2.5 py-1.5">
                         <span className="text-[#93c5fd]">✦ Mana</span>
                         <span className="font-mono font-bold text-white">
                           {Math.round(combat.mana)}/{combat.maxMana}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between border border-[#243656] bg-[#0b1426] px-2 py-1">
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-[#243656] bg-[#0b1426] px-2.5 py-1.5">
                         <span className="text-[#93c5fd]">🛡 Savunma</span>
                         <span className="font-mono font-bold text-white">{derived.defense}</span>
                       </div>
-                      <div className="flex items-center justify-between border border-[#243656] bg-[#0b1426] px-2 py-1">
-                        <span className="text-[#fca5a5]">⚔ Fiz/Büyü</span>
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-[#243656] bg-[#0b1426] px-2.5 py-1.5">
+                        <span className="text-[#fca5a5]">⚔ Hasar</span>
                         <span className="font-mono font-bold text-white">
                           +{derived.physicalDamageBonus}/+{derived.magicDamageBonus}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between border border-[#243656] bg-[#0b1426] px-2 py-1">
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-[#243656] bg-[#0b1426] px-2.5 py-1.5">
                         <span className="text-[#fde047]">★ Kritik</span>
                         <span className="font-mono font-bold text-white">
                           %{Math.round(derived.critChance * 100)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between border border-[#243656] bg-[#0b1426] px-2 py-1">
+                      <div className="flex items-center justify-between gap-1 rounded-md border border-[#243656] bg-[#0b1426] px-2.5 py-1.5">
                         <span className="text-[#67e8f9]">💨 Hız</span>
                         <span className="font-mono font-bold text-white">
                           %{Math.round(derived.moveSpeedMultiplier * 100)}
@@ -1203,25 +1232,25 @@ export function InventoryModal({
                       </div>
                     </div>
 
-                    {/* v3.4.2 Active 3/3 Armor Set Bonus Banner */}
+                    {/* Active 3/3 Armor Set Bonus Banner (wraps cleanly — never truncates!) */}
                     {activeSetBonuses.length > 0 && (
                       <div
                         data-testid="active-armor-set-bonus"
                         data-set-id={activeSetBonuses[0].setId}
-                        className="flex items-center justify-between gap-2 border border-[#f2b749] bg-[#2a1f09]/90 px-2 py-1 text-[10px]"
+                        className="rounded-md border border-[#f2b749] bg-[#2a1f09]/90 px-2.5 py-1.5 text-xs leading-snug"
                       >
-                        <span className="shrink-0 font-extrabold text-[#fde68a]">
+                        <div className="font-extrabold text-[#fde68a]">
                           ✦ {activeSetBonuses[0].name} (3/3)
-                        </span>
-                        <span className="truncate font-mono text-[9.5px] text-[#6ee7b7]">
+                        </div>
+                        <div className="mt-0.5 font-mono text-xs text-[#6ee7b7]">
                           {activeSetBonuses[0].description}
-                        </span>
+                        </div>
                       </div>
                     )}
 
                     {/* 6 Colored Elemental Resistance Badges */}
                     <div>
-                      <div className="mb-1 flex items-center justify-between text-[9.5px] font-bold uppercase tracking-wider text-[#8ba5c9]">
+                      <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-[#8ba5c9]">
                         <span>Element Dirençleri</span>
                         {activeSetBonuses.length > 0 && (
                           <span className="text-[#fde68a]">★ Set Aktif</span>
@@ -1229,7 +1258,7 @@ export function InventoryModal({
                       </div>
                       <div
                         data-testid="element-resistance-matrix"
-                        className="grid grid-cols-3 gap-1"
+                        className="grid grid-cols-3 gap-1.5"
                       >
                         {PLAYABLE_ELEMENTS.map((elId) => {
                           const el = getElementById(elId);
@@ -1242,10 +1271,10 @@ export function InventoryModal({
                           return (
                             <div
                               key={elId}
-                              className="flex items-center justify-between border bg-[#091121] px-1.5 py-0.5 text-[10px]"
+                              className="flex items-center justify-between rounded border bg-[#091121] px-2 py-1 text-xs"
                               style={{ borderColor: totalPct > 0 ? `${colorHex}80` : '#20314d' }}
                             >
-                              <span className="truncate font-semibold" style={{ color: colorHex }}>
+                              <span className="font-semibold" style={{ color: colorHex }}>
                                 {name}
                               </span>
                               <span
@@ -1264,12 +1293,12 @@ export function InventoryModal({
                 )}
 
                 {charTab === 'stats' && (
-                  <div data-testid="character-base-stats" className="flex flex-col gap-1">
-                    <div className="mb-0.5 flex items-center justify-between text-[10px]">
-                      <span className="font-semibold text-[#8ba5c9]">Seviye Nitelik Dağılımı</span>
+                  <div data-testid="character-base-stats" className="flex flex-col gap-1.5">
+                    <div className="mb-0.5 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[#8ba5c9]">Nitelik Dağılımı</span>
                       {combat.unspentStatPoints > 0 ? (
                         <span className="font-mono font-extrabold text-[#fef08a]">
-                          +{combat.unspentStatPoints} Boş Puan
+                          +{combat.unspentStatPoints} Puan
                         </span>
                       ) : (
                         <span className="font-mono text-[#6d85aa]">0 puan</span>
@@ -1278,17 +1307,19 @@ export function InventoryModal({
                     {BASE_STAT_ROWS.map((row) => (
                       <div
                         key={row.key}
-                        className="flex items-center justify-between gap-1.5 border border-[#1f304c] bg-[#0a1324] px-2 py-1 text-[10.5px]"
+                        className="flex items-center justify-between gap-2 rounded-md border border-[#1f304c] bg-[#0a1324] px-2.5 py-1.5 text-xs"
                       >
-                        <div className="min-w-0 truncate">
-                          <span className="font-mono font-extrabold" style={{ color: row.accent }}>
-                            {row.short}
-                          </span>{' '}
-                          <span className="text-[#c8d8f0]">{row.label}</span>
-                          <span className="ml-1 text-[9.5px] text-[#728aad]">({row.hint})</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-extrabold" style={{ color: row.accent }}>
+                              {row.short}
+                            </span>
+                            <span className="font-semibold text-[#dbe7f8]">{row.label}</span>
+                          </div>
+                          <div className="text-xs text-[#8ba5c9]">{row.hint}</div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <span className="font-mono font-bold text-white">
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="font-mono text-sm font-bold text-white">
                             {combat.baseStats[row.key]}
                           </span>
                           {combat.unspentStatPoints > 0 && (
@@ -1301,7 +1332,7 @@ export function InventoryModal({
                                   stat: row.key,
                                 })
                               }
-                              className="rpg-btn-gold flex h-5 w-5 cursor-pointer items-center justify-center font-mono text-xs font-extrabold leading-none"
+                              className="rpg-btn-gold flex h-6 w-6 cursor-pointer items-center justify-center font-mono text-sm font-extrabold leading-none"
                             >
                               +
                             </button>
@@ -1313,9 +1344,9 @@ export function InventoryModal({
                 )}
 
                 {charTab === 'professions' && (
-                  <div data-testid="profession-masteries-panel" className="flex flex-col gap-1.5">
+                  <div data-testid="profession-masteries-panel" className="flex flex-col gap-2">
                     {masteryList.length > 0 ? (
-                      <div className="grid grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {masteryList.map((prof) => {
                           const pct =
                             prof.xpToNextLevel > 0
@@ -1366,18 +1397,20 @@ export function InventoryModal({
                                       }
                                 );
                               }}
-                              className={`cursor-help border px-2 py-1.5 text-[10px] transition-colors ${
+                              className={`cursor-help rounded-md border px-2.5 py-2 text-xs transition-colors ${
                                 isHoveredProf
                                   ? 'border-[#60a5fa] bg-[#10203b]'
                                   : 'border-[#223452] bg-[#091223] hover:border-[#4b6a9c]'
                               }`}
                             >
-                              <div className="flex items-center justify-between font-bold">
+                              <div className="flex items-center justify-between gap-1 font-bold">
                                 <span className="truncate text-[#d5e3f7]">
                                   {PROFESSION_ICONS[prof.id] ?? '⚒'}{' '}
                                   {PROFESSION_LABELS[prof.id] ?? prof.id}
                                 </span>
-                                <span className="font-mono text-[#4ade80]">Sv.{prof.level}</span>
+                                <span className="shrink-0 font-mono text-[#4ade80]">
+                                  Sv.{prof.level}
+                                </span>
                               </div>
                               <div className="rpg-bar-track mt-1.5 h-1.5 w-full overflow-hidden">
                                 <div
@@ -1385,25 +1418,22 @@ export function InventoryModal({
                                   style={{ width: `${pct}%` }}
                                 />
                               </div>
-                              <div className="mt-0.5 flex items-center justify-between font-mono text-[9px] text-[#7c95ba]">
-                                <span className="text-[#6280ab]">ⓘ Detay</span>
-                                <span>
-                                  {prof.xp}/{prof.xpToNextLevel} XP
-                                </span>
+                              <div className="mt-1 flex items-center justify-between font-mono text-xs text-[#8ba5c9]">
+                                <span>{prof.xp}/{prof.xpToNextLevel} XP</span>
                               </div>
                             </div>
                           );
                         })}
                       </div>
                     ) : (
-                      <div className="border border-[#223452] bg-[#091223] p-3 text-center text-[11px] text-[#7c95ba]">
+                      <div className="rounded-md border border-[#223452] bg-[#091223] p-3 text-center text-xs text-[#7c95ba]">
                         Meslek verisi bekleniyor.
                       </div>
                     )}
 
                     {lifeSystems?.activeMealBuff && (
-                      <div className="border border-[#f59e0b]/55 bg-[#322109] px-2 py-1 text-[10px] font-semibold text-[#fde68a]">
-                        🍲 Aktif Yemek: {lifeSystems.activeMealBuff.name} (
+                      <div className="rounded-md border border-[#f59e0b]/55 bg-[#322109] px-2.5 py-1.5 text-xs font-semibold text-[#fde68a]">
+                        🍲 {lifeSystems.activeMealBuff.name} (
                         {Math.ceil(lifeSystems.activeMealBuff.remainingMs / 1000)}s)
                       </div>
                     )}
@@ -1413,12 +1443,12 @@ export function InventoryModal({
             </section>
           </div>
 
-          {/* RIGHT PANEL: Single-Line Toolbar + Hotbar (Top) + 10x3 Main Bag + Bottom Trash & Action Strip */}
-          <div className="flex min-w-0 flex-col gap-2.5">
+          {/* RIGHT PANEL: Single-Line Toolbar + Hotbar + Main Bag + Quiver + Clean Action & Trash Row */}
+          <div className="flex min-w-0 flex-col gap-3">
             {/* Single-Line Top Toolbar: Search + Category Filter Pills + Sort + Quick Stack */}
-            <div className="rpg-subpanel flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-2">
-              <div className="relative w-36 shrink-0 sm:w-44">
-                <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-[#6e87ac]">
+            <div className="rpg-subpanel flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+              <div className="relative w-40 shrink-0 sm:w-48">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#6e87ac]">
                   🔍
                 </span>
                 <input
@@ -1427,20 +1457,20 @@ export function InventoryModal({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Eşya ara..."
-                  className="w-full border border-[#2f456b] bg-[#08101f] py-1 pl-6 pr-5 text-[11px] text-[#e6eefb] placeholder-[#657ea3] focus:border-[#f2b749] focus:outline-none"
+                  className="w-full rounded-md border border-[#2f456b] bg-[#08101f] py-1.5 pl-8 pr-6 text-xs text-[#e6eefb] placeholder-[#657ea3] focus:border-[#f2b749] focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer text-[10px] text-[#8ba5c9] hover:text-white"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-xs text-[#8ba5c9] hover:text-white"
                   >
                     ✕
                   </button>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {FILTER_OPTIONS.map((opt) => {
                   const active = filter === opt.id;
                   return (
@@ -1449,7 +1479,7 @@ export function InventoryModal({
                       type="button"
                       data-testid={`inventory-filter-${opt.id}`}
                       onClick={() => setFilter(opt.id)}
-                      className={`cursor-pointer border px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                      className={`cursor-pointer rounded-md border px-2 py-1 text-xs font-bold transition-colors ${
                         active
                           ? 'border-[#f2b749] bg-[#3b290c] text-[#fef08a]'
                           : 'border-[#273a5a] bg-[#0c1629] text-[#9ab1d1] hover:border-[#4c6b9c] hover:text-white'
@@ -1472,7 +1502,7 @@ export function InventoryModal({
                         chestKey: activeChest.key,
                       })
                     }
-                    className="rpg-btn-emerald cursor-pointer px-2 py-1 text-[10.5px] font-bold"
+                    className="rpg-btn-emerald cursor-pointer px-2.5 py-1 text-xs font-bold"
                     title="Çantadaki eşleşen eşyaları açık sandığa hızlıca yığ"
                   >
                     Hızlı Yığ
@@ -1482,14 +1512,14 @@ export function InventoryModal({
                   type="button"
                   data-testid="inventory-sort-btn"
                   onClick={() => eventBus.emit('UI_COMMAND', { type: 'INVENTORY_SORT' })}
-                  className="rpg-btn-gold cursor-pointer px-2 py-1 text-[10.5px] font-bold tracking-wide"
+                  className="rpg-btn-gold cursor-pointer px-2.5 py-1 text-xs font-bold tracking-wide"
                   title="Ana çantayı kategori, nadirlik ve ada göre sırala (Hotbar korunur)"
                 >
                   ⇅ Sırala
                 </button>
                 <span
                   data-testid="inventory-slot-counter"
-                  className={`border border-[#2a3e60] bg-[#091223] px-1.5 py-1 font-mono text-[10.5px] font-extrabold ${
+                  className={`rounded-md border border-[#2a3e60] bg-[#091223] px-2 py-1 font-mono text-xs font-extrabold ${
                     mainUsedCount >= mainCapacity
                       ? 'text-[#f87171]'
                       : mainUsedCount >= mainCapacity - 4
@@ -1502,9 +1532,9 @@ export function InventoryModal({
               </div>
             </div>
 
-            {/* Unified Bag Card: Hotbar (Top Row) + 10x3 Main Bag Grid + Terraria 4-Slot Ammo Quiver */}
+            {/* Unified Bag Card: Hotbar + Main Bag Grid + Terraria 4-Slot Ammo Quiver */}
             <section
-              className={`rpg-subpanel flex flex-col gap-3 p-3 transition-colors ${
+              className={`rpg-subpanel flex flex-col gap-3 p-3.5 transition-colors ${
                 quickTrashMode
                   ? 'border-2 border-[#ef4444]/85 bg-[#1b0b12]/90 shadow-[0_0_16px_rgba(239,68,68,0.22)]'
                   : ''
@@ -1513,30 +1543,25 @@ export function InventoryModal({
               {quickTrashMode && (
                 <div
                   data-testid="inventory-quick-trash-banner"
-                  className="flex items-center justify-between gap-2 border border-[#ef4444]/75 bg-[#3b1019] px-2.5 py-1 text-[10.5px] font-bold text-[#fecaca]"
+                  className="flex items-center justify-between gap-2 rounded-md border border-[#ef4444]/75 bg-[#3b1019] px-3 py-1.5 text-xs font-bold text-[#fecaca]"
                 >
-                  <span>
-                    🗑 Hızlı Sil Modu Açık — Çanta/Hotbar/Sadak eşyasına tek tık doğrudan Çöp Yuvasına atar (Ekipman korunur)
-                  </span>
+                  <span>🗑 Hızlı Sil Aktif — Tıklanan çanta eşyası doğrudan çöpe gider</span>
                   <button
                     type="button"
                     onClick={() => setQuickTrashMode(false)}
-                    className="shrink-0 cursor-pointer border border-[#f87171]/70 bg-[#521522] px-1.5 py-0.5 text-[10px] font-extrabold text-white hover:bg-[#6b1a2b]"
+                    className="shrink-0 cursor-pointer rounded border border-[#f87171]/70 bg-[#521522] px-2 py-0.5 text-xs font-extrabold text-white hover:bg-[#6b1a2b]"
                   >
                     Kapat
                   </button>
                 </div>
               )}
 
-              {/* Hızlı Çubuk (Hotbar 1–0) — Immediately Accessible at Top */}
+              {/* Hızlı Çubuk (Hotbar 1–0) */}
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <h3 className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#f2b749]">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-xs font-extrabold tracking-wide text-[#f2b749]">
                     Hızlı Çubuk (1–0)
                   </h3>
-                  <span className="text-[9.5px] text-[#7c95ba]">
-                    Aktif yuva altın çerçeveli · Sıralamadan etkilenmez
-                  </span>
                 </div>
 
                 <div
@@ -1575,24 +1600,23 @@ export function InventoryModal({
                 </div>
               </div>
 
-              {/* Subtle Engraved Divider */}
               <div className="h-px bg-gradient-to-r from-transparent via-[#30476e] to-transparent" />
 
-              {/* Main Bag (30..60 Slots) + Specialty Pouch Tabs (Maden / Bitki) + Terraria 4-Slot Ammo Quiver */}
-              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-start">
+              {/* Main Bag + Specialty Pouch Tabs + Terraria 4-Slot Ammo Quiver */}
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
                 <div className="min-w-0 flex-1">
-                  {/* v3.7.1 Bag Tab Strip */}
+                  {/* Bag Tab Strip */}
                   <div
                     data-testid="inventory-bag-tabs"
-                    className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5"
+                    className="mb-2 flex flex-wrap items-center justify-between gap-2"
                   >
-                    <div className="flex flex-wrap items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         data-testid="bag-tab-main"
                         aria-pressed={bagTab === 'main'}
                         onClick={() => setBagTab('main')}
-                        className={`cursor-pointer border px-2 py-0.5 text-[10px] font-extrabold transition-colors ${
+                        className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-extrabold transition-colors ${
                           bagTab === 'main'
                             ? 'border-[#f2b749] bg-[#36260c] text-[#fef08a]'
                             : 'border-[#273a5a] bg-[#0c1629] text-[#9ab1d1] hover:border-[#4c6b9c] hover:text-white'
@@ -1605,7 +1629,7 @@ export function InventoryModal({
                         data-testid="bag-tab-ore"
                         aria-pressed={bagTab === 'ore'}
                         onClick={() => setBagTab('ore')}
-                        className={`cursor-pointer border px-2 py-0.5 text-[10px] font-extrabold transition-colors ${
+                        className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-extrabold transition-colors ${
                           bagTab === 'ore'
                             ? 'border-[#38bdf8] bg-[#0b2740] text-[#bae6fd]'
                             : oreBagEquipped
@@ -1620,7 +1644,7 @@ export function InventoryModal({
                         data-testid="bag-tab-herb"
                         aria-pressed={bagTab === 'herb'}
                         onClick={() => setBagTab('herb')}
-                        className={`cursor-pointer border px-2 py-0.5 text-[10px] font-extrabold transition-colors ${
+                        className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-extrabold transition-colors ${
                           bagTab === 'herb'
                             ? 'border-[#34d399] bg-[#0b2f24] text-[#a7f3d0]'
                             : herbBagEquipped
@@ -1631,18 +1655,13 @@ export function InventoryModal({
                         🌿 Bitki ({herbUsedCount}/{SPECIALTY_POUCH_SIZE})
                       </button>
                     </div>
-                    {selectedRef && (
-                      <span className="font-mono text-[9.5px] text-[#60a5fa]">
-                        Hedef yuvaya veya Çöp Yuvasına tıkla
-                      </span>
-                    )}
                   </div>
 
                   {bagTab === 'main' ? (
                     <div
                       className={
                         mainCapacity > MAIN_INVENTORY_SIZE
-                          ? 'rpg-scroll max-h-[212px] overflow-y-auto pr-1'
+                          ? 'rpg-scroll max-h-[216px] overflow-y-auto pr-1'
                           : ''
                       }
                     >
@@ -1686,15 +1705,13 @@ export function InventoryModal({
                     return (
                       <div
                         data-testid={isOre ? 'ore-pouch-panel' : 'herb-pouch-panel'}
-                        className="space-y-2"
+                        className="space-y-2.5"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 border border-[#253a5c] bg-[#081224] px-2 py-1 text-[10px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#253a5c] bg-[#081224] px-2.5 py-1.5 text-xs">
                           <span className="font-semibold text-[#cbd5e1]">
-                            {isOre
-                              ? '⛏ Cevherler, Külçeler & Değerli Taşlar (Üretimde Otomatik Kullanılır)'
-                              : '🌿 Şifalı Bitkiler, Tohumlar & Mantarlar (Üretimde Otomatik Kullanılır)'}
+                            {isOre ? '⛏ Cevher, Külçe & Taşlar' : '🌿 Bitki, Tohum & Mantarlar'}
                           </span>
-                          <div className="flex flex-wrap items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               data-testid="pouch-autopickup-toggle"
@@ -1705,13 +1722,13 @@ export function InventoryModal({
                                   pouch: pouchKey,
                                 })
                               }
-                              className={`cursor-pointer border px-1.5 py-0.5 text-[9.5px] font-bold transition-colors ${
+                              className={`cursor-pointer rounded border px-2 py-0.5 text-xs font-bold transition-colors ${
                                 pouchAuto
                                   ? 'border-[#22c55e] bg-[#0c2d21] text-[#86efac]'
                                   : 'border-[#475569] bg-[#131d2f] text-[#94a3b8]'
                               }`}
                             >
-                              Oto-Topla: {pouchAuto ? 'AÇIK' : 'KAPALI'}
+                              Oto-Topla: {pouchAuto ? 'Açık' : 'Kapalı'}
                             </button>
                             <button
                               type="button"
@@ -1722,9 +1739,9 @@ export function InventoryModal({
                                   pouch: pouchKey,
                                 })
                               }
-                              className="rpg-btn-gold cursor-pointer px-1.5 py-0.5 text-[9.5px] font-bold"
+                              className="rpg-btn-gold cursor-pointer px-2 py-0.5 text-xs font-bold"
                             >
-                              ⬇ Çantadan Aktar
+                              ⬇ Aktar
                             </button>
                             <button
                               type="button"
@@ -1735,7 +1752,7 @@ export function InventoryModal({
                                   pouch: pouchKey,
                                 })
                               }
-                              className="rpg-btn cursor-pointer px-1.5 py-0.5 text-[9.5px] font-bold"
+                              className="rpg-btn cursor-pointer px-2 py-0.5 text-xs font-bold"
                             >
                               ⇅ Sırala
                             </button>
@@ -1743,8 +1760,8 @@ export function InventoryModal({
                         </div>
 
                         {!pouchEquipped && (
-                          <div className="border border-[#f59e0b]/55 bg-[#261a08] px-2 py-1 text-[10px] text-[#fde68a]">
-                            ⓘ {isOre ? 'Maden Çantası' : 'Bitki Çantası'} sol ekipman paneline kuşanıldığında yerden toplanan eşyalar otomatik buraya aktarılır.
+                          <div className="rounded-md border border-[#f59e0b]/55 bg-[#261a08] px-2.5 py-1.5 text-xs text-[#fde68a]">
+                            ⓘ Otomatik toplama için {isOre ? 'Maden Çantasını' : 'Bitki Çantasını'} sol ekipman yuvasına tak.
                           </div>
                         )}
 
@@ -1783,22 +1800,22 @@ export function InventoryModal({
                   })()}
                 </div>
 
-                {/* v3.4.1 Terraria-Style 4-Slot Ammo Quiver (🏹 Sadak) */}
+                {/* Terraria-Style 4-Slot Ammo Quiver */}
                 <aside
                   data-testid="ammo-quiver-section"
-                  className="shrink-0 border border-[#3a4f78] bg-[#0a1324] px-2 py-1.5 lg:w-[66px]"
+                  className="shrink-0 rounded-md border border-[#3a4f78] bg-[#0a1324] px-2.5 py-2 lg:w-[76px]"
                 >
-                  <div className="mb-1 flex items-center justify-between gap-1 lg:flex-col lg:items-center">
-                    <h3 className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#fbbf24]">
+                  <div className="mb-1.5 flex items-center justify-between gap-1 lg:flex-col lg:items-center">
+                    <h3 className="text-xs font-extrabold text-[#fbbf24]">
                       🏹 Sadak
                     </h3>
-                    <span className="font-mono text-[9px] font-bold text-[#93c5fd]">
+                    <span className="font-mono text-xs font-bold text-[#93c5fd]">
                       {ammoUsedCount}/{AMMO_SLOTS_SIZE}
                     </span>
                   </div>
                   <div
                     data-testid="ammo-quiver-grid"
-                    className="grid grid-cols-4 justify-items-center gap-1.5 lg:grid-cols-1 lg:gap-1"
+                    className="grid grid-cols-4 justify-items-center gap-1.5 lg:grid-cols-1 lg:gap-1.5"
                   >
                     {ammoSlots.map((slot, index) => {
                       const ref: SlotRef = { container: 'ammo', index };
@@ -1834,12 +1851,12 @@ export function InventoryModal({
               </div>
             </section>
 
-            {/* Bottom Utility Row: Selected Item Quick Actions (Left) + Terraria Trash Slot (Right) */}
-            <div className="flex items-stretch justify-between gap-2.5">
+            {/* Bottom Utility Row: Selected Item Quick Actions (only when selected) + Trash Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               {selectedRef && selectedSlotData && selectedItemDef ? (
                 <section
                   data-testid="inventory-selected-actions"
-                  className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 border-2 border-[#3b82f6]/75 bg-[#0f1c35] px-2.5 py-1.5"
+                  className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 rounded-lg border border-[#3b82f6]/75 bg-[#0f1c35] px-3 py-2"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <PixelIcon
@@ -1848,32 +1865,27 @@ export function InventoryModal({
                       alt={selectedItemDef.name}
                       className="pixel-icon shrink-0"
                     />
-                    <div className="min-w-0">
-                      <div className="truncate text-[11.5px] font-extrabold text-white">
-                        {selectedItemDef.name}
-                        {selectedSlotData.upgradeLevel > 0 ? ` +${selectedSlotData.upgradeLevel}` : ''}
-                        {selectedSlotData.count > 1 ? ` ×${selectedSlotData.count}` : ''}
-                      </div>
-                      <div className="text-[9.5px] text-[#93c5fd]">
-                        Taşımak için hedef yuvaya veya silmek için Çöp Yuvasına tıkla
-                      </div>
+                    <div className="truncate text-xs font-extrabold text-white">
+                      {selectedItemDef.name}
+                      {selectedSlotData.upgradeLevel > 0 ? ` +${selectedSlotData.upgradeLevel}` : ''}
+                      {selectedSlotData.count > 1 ? ` ×${selectedSlotData.count}` : ''}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       data-testid="inventory-inspect-codex-btn"
                       onClick={() => handleInspectInCodex(selectedItemDef.id)}
-                      className="cursor-pointer border border-[#c084fc] bg-[#2e1052] px-2 py-1 text-[10.5px] font-bold text-[#f5d0fe] hover:border-[#e879f9] hover:bg-[#431875] hover:text-white"
+                      className="cursor-pointer rounded-md border border-[#c084fc] bg-[#2e1052] px-2.5 py-1 text-xs font-bold text-[#f5d0fe] hover:border-[#e879f9] hover:bg-[#431875] hover:text-white"
                     >
-                      🔍 Kodeks&apos;te İncele
+                      🔍 Kodeks
                     </button>
                     {selectedRef.container === 'equipment' ? (
                       <button
                         type="button"
                         onClick={() => executeQuickTransfer(selectedRef, selectedSlotData)}
-                        className="rpg-btn-gold cursor-pointer px-2 py-1 text-[10.5px] font-bold"
+                        className="rpg-btn-gold cursor-pointer px-2.5 py-1 text-xs font-bold"
                       >
                         Çıkar
                       </button>
@@ -1894,7 +1906,7 @@ export function InventoryModal({
                                 });
                                 setSelectedRef(null);
                               }}
-                              className="rpg-btn-gold cursor-pointer px-2 py-1 text-[10.5px] font-bold"
+                              className="rpg-btn-gold cursor-pointer px-2.5 py-1 text-xs font-bold"
                             >
                               Kuşan
                             </button>
@@ -1916,7 +1928,7 @@ export function InventoryModal({
                                   setSelectedRef(null);
                                 }
                               }}
-                              className="rpg-btn-emerald cursor-pointer px-2 py-1 text-[10.5px] font-bold"
+                              className="rpg-btn-emerald cursor-pointer px-2.5 py-1 text-xs font-bold"
                             >
                               Kullan
                             </button>
@@ -1924,7 +1936,7 @@ export function InventoryModal({
                         <button
                           type="button"
                           onClick={() => executeQuickTransfer(selectedRef, selectedSlotData)}
-                          className="rpg-btn cursor-pointer px-2 py-1 text-[10.5px] font-bold"
+                          className="rpg-btn cursor-pointer px-2.5 py-1 text-xs font-bold"
                         >
                           {activeChest && selectedRef.container !== 'chest'
                             ? 'Sandığa'
@@ -1949,7 +1961,7 @@ export function InventoryModal({
                               });
                               setSelectedRef(null);
                             }}
-                            className="rpg-btn cursor-pointer px-2 py-1 text-[10.5px] font-bold"
+                            className="rpg-btn cursor-pointer px-2.5 py-1 text-xs font-bold"
                           >
                             Böl
                           </button>
@@ -1965,27 +1977,23 @@ export function InventoryModal({
                         });
                         setSelectedRef(null);
                       }}
-                      className="cursor-pointer border border-[#ef4444]/70 bg-[#3a1219] px-2 py-1 text-[10.5px] font-bold text-[#fca5a5] hover:bg-[#521822]"
+                      className="cursor-pointer rounded-md border border-[#ef4444]/70 bg-[#3a1219] px-2.5 py-1 text-xs font-bold text-[#fca5a5] hover:bg-[#521822]"
                     >
                       🗑 Çöp
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedRef(null)}
-                      className="rpg-btn cursor-pointer px-1.5 py-1 text-[10.5px] text-[#9cb3d4]"
+                      className="rpg-btn cursor-pointer px-2 py-1 text-xs text-[#9cb3d4]"
                     >
                       ✕
                     </button>
                   </div>
                 </section>
               ) : (
-                <div className="rpg-subpanel flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2 text-[10.5px] text-[#8ba5c9]">
-                  <div className="truncate">
-                    💡 <strong className="text-[#fca5a5]">Ctrl/Alt+Tık</strong> veya{' '}
-                    <strong className="text-[#fca5a5]">Hızlı Sil</strong> ile tek tıkta çöpe at — son eşya geri alınabilir.
-                  </div>
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   {lifeSystems?.activeMealBuff && (
-                    <span className="shrink-0 border border-[#f59e0b]/55 bg-[#322109] px-1.5 py-0.5 text-[10px] font-semibold text-[#fde68a]">
+                    <span className="rounded-md border border-[#f59e0b]/55 bg-[#322109] px-2.5 py-1 text-xs font-semibold text-[#fde68a]">
                       🍲 {lifeSystems.activeMealBuff.name} (
                       {Math.ceil(lifeSystems.activeMealBuff.remainingMs / 1000)}s)
                     </span>
@@ -1993,8 +2001,8 @@ export function InventoryModal({
                 </div>
               )}
 
-              {/* Terraria-Style Quick Trash Mode Toggle + Trash Slot */}
-              <div className="rpg-subpanel flex shrink-0 items-center gap-2 px-2.5 py-1.5">
+              {/* Quick Trash Mode Toggle + Trash Slot (all shortcut hints strictly in hover tooltips) */}
+              <div className="rpg-subpanel ml-auto flex shrink-0 items-center gap-2.5 px-3 py-2">
                 <button
                   type="button"
                   data-testid="inventory-quick-trash-toggle"
@@ -2003,30 +2011,22 @@ export function InventoryModal({
                     setQuickTrashMode((prev) => !prev);
                     setSelectedRef(null);
                   }}
-                  title="Hızlı Sil Modu: Açıkken çanta/hotbar/sadak eşyalarına tek tık doğrudan Çöp Yuvasına gönderir"
-                  className={`cursor-pointer border px-2 py-1.5 text-[10px] font-extrabold leading-tight transition-colors ${
+                  title="Hızlı Sil Modu · Kısayol: Ctrl+Tık veya Alt+Tık ile tek tıkta çöpe at (son eşya geri alınabilir)"
+                  className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-extrabold transition-colors ${
                     quickTrashMode
                       ? 'border-[#f87171] bg-[#7f1d1d] text-white shadow-[0_0_10px_rgba(239,68,68,0.45)]'
                       : 'border-[#5a2936] bg-[#24101a] text-[#fca5a5] hover:border-[#ef4444] hover:bg-[#3a1219]'
                   }`}
                 >
-                  🗑 {quickTrashMode ? 'Hızlı Sil: AÇIK' : 'Hızlı Sil'}
+                  🗑 {quickTrashMode ? 'Hızlı Sil: Açık' : 'Hızlı Sil'}
                 </button>
-                <div className="hidden text-right leading-tight sm:block">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#fca5a5]">
-                    Çöp
-                  </div>
-                  <div className="text-[9px] text-[#8ba5c9]">
-                    {trashSlot ? 'Tıkla: Geri Al' : 'Sürükle / At'}
-                  </div>
-                </div>
                 <button
                   type="button"
                   data-testid="inventory-trash-slot"
                   title={
                     trashDef
-                      ? `Son silinen: ${trashDef.name} (Tıkla: Geri Al)`
-                      : 'Çöp Yuvası: İstenmeyen eşyayı sürükle veya seçip tıkla'
+                      ? `Son silinen: ${trashDef.name} — Tıkla: Geri Al · Ctrl/Alt+Tık: Hızlı Çöp`
+                      : 'Çöp Yuvası — Sürükle, seçip tıkla veya Ctrl/Alt+Tık ile hızlıca sil (son eşya geri alınabilir)'
                   }
                   onClick={handleTrashClick}
                   onMouseEnter={(e) => handleHover(e, 'trash', trashSlot)}
@@ -2034,7 +2034,7 @@ export function InventoryModal({
                   onMouseLeave={() => setHovered(null)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={handleDropOnTrash}
-                  className={`relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center border-2 transition-colors ${
+                  className={`relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-md border-2 transition-colors ${
                     selectedRef
                       ? 'border-[#ef4444] bg-[#3a1219] shadow-[0_0_10px_rgba(239,68,68,0.35)]'
                       : trashSlot
@@ -2050,11 +2050,11 @@ export function InventoryModal({
                         alt={trashDef.name}
                         className="pixel-icon pointer-events-none opacity-80"
                       />
-                      <span className="pointer-events-none absolute left-0.5 top-0 text-[9px] font-extrabold text-[#fde047]">
+                      <span className="pointer-events-none absolute left-1 top-0 text-xs font-extrabold text-[#fde047]">
                         ↺
                       </span>
                       {trashSlot.count > 1 && (
-                        <span className="pointer-events-none absolute bottom-0 right-0.5 font-mono text-[9.5px] font-extrabold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]">
+                        <span className="pointer-events-none absolute bottom-0 right-1 font-mono text-xs font-extrabold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]">
                           {trashSlot.count}
                         </span>
                       )}
@@ -2073,18 +2073,18 @@ export function InventoryModal({
           {activeChest && (
             <section
               data-testid="chest-panel"
-              className="rpg-subpanel flex flex-col gap-2 p-2.5"
+              className="rpg-subpanel flex flex-col gap-2.5 p-3"
             >
-              <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="truncate text-xs font-extrabold text-[#f2b749]">
                     {activeChest.name}
                   </h3>
-                  <p className="text-[10px] text-[#8ba5c9]">
+                  <p className="text-xs text-[#8ba5c9]">
                     Kademe {activeChest.tier} · {activeChest.capacity} Yuva
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     data-testid="chest-quick-stack-btn"
@@ -2094,7 +2094,7 @@ export function InventoryModal({
                         chestKey: activeChest.key,
                       })
                     }
-                    className="rpg-btn cursor-pointer px-1.5 py-0.5 text-[10px] font-bold"
+                    className="rpg-btn cursor-pointer px-2 py-1 text-xs font-bold"
                     title="Çantadaki eşleşen yığınları sandığa aktar"
                   >
                     Yığ
@@ -2108,14 +2108,15 @@ export function InventoryModal({
                         chestKey: activeChest.key,
                       })
                     }
-                    className="rpg-btn cursor-pointer px-1.5 py-0.5 text-[10px] font-bold"
+                    className="rpg-btn cursor-pointer px-2 py-1 text-xs font-bold"
+                    title="Sandığı sırala"
                   >
                     ⇅
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 justify-items-center gap-1">
+              <div className="grid grid-cols-5 justify-items-center gap-1.5">
                 {activeChest.slots.map((slot, index) => {
                   const ref: SlotRef = {
                     container: 'chest',
@@ -2148,31 +2149,31 @@ export function InventoryModal({
               {chestUpgradeEval && (
                 <div
                   data-testid="chest-upgrade-panel"
-                  className="mt-auto space-y-1.5 border-t border-[#253757] pt-2"
+                  className="mt-auto space-y-2 border-t border-[#253757] pt-2.5"
                 >
                   {chestUpgradeEval.isMaxTier || !chestUpgradeEval.cost ? (
                     <div
                       data-testid="chest-max-tier-badge"
-                      className="border border-[#34d399]/50 bg-[#0d281f] px-2 py-1.5 text-center text-[10.5px] font-extrabold text-[#86efac]"
+                      className="rounded-md border border-[#34d399]/50 bg-[#0d281f] px-2.5 py-1.5 text-center text-xs font-extrabold text-[#86efac]"
                     >
-                      ✓ Maksimum Kademe ({activeChest.capacity} Yuva)
+                      ✓ Maksimum ({activeChest.capacity} Yuva)
                     </div>
                   ) : (
                     <>
-                      <div className="flex items-center justify-between text-[9.5px] font-bold text-[#9cb3d4]">
-                        <span>Sonraki: {chestUpgradeEval.cost.nextName}</span>
+                      <div className="flex items-center justify-between text-xs font-bold text-[#9cb3d4]">
+                        <span>{chestUpgradeEval.cost.nextName}</span>
                         <span className="font-mono text-[#fde68a]">
-                          +{chestUpgradeEval.cost.addedSlots} Yuva ({chestUpgradeEval.cost.nextCapacity})
+                          +{chestUpgradeEval.cost.addedSlots} Yuva
                         </span>
                       </div>
-                      <div className="flex flex-wrap gap-1 text-[9.5px]">
+                      <div className="flex flex-wrap gap-1.5 text-xs">
                         {chestUpgradeEval.itemChecks.map((check) => {
                           const reqDef = getItemById(check.itemId);
                           return (
                             <span
                               key={check.itemId}
                               data-testid={`chest-upgrade-req-${check.itemId}`}
-                              className={`inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono font-bold ${
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono font-bold ${
                                 check.enough
                                   ? 'border-[#22c55e]/60 bg-[#0c291f] text-[#86efac]'
                                   : 'border-[#ef4444]/65 bg-[#2c1118] text-[#fca5a5]'
@@ -2181,7 +2182,7 @@ export function InventoryModal({
                               {reqDef && (
                                 <PixelIcon
                                   iconKey={reqDef.iconKey}
-                                  size={12}
+                                  size={14}
                                   alt={reqDef.name}
                                   className="pixel-icon shrink-0"
                                 />
@@ -2194,7 +2195,7 @@ export function InventoryModal({
                         })}
                         <span
                           data-testid="chest-upgrade-req-copper"
-                          className={`inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono font-bold ${
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono font-bold ${
                             chestUpgradeEval.copperEnough
                               ? 'border-[#22c55e]/60 bg-[#0c291f] text-[#fde68a]'
                               : 'border-[#ef4444]/65 bg-[#2c1118] text-[#fca5a5]'
@@ -2218,18 +2219,10 @@ export function InventoryModal({
                             chestKey: activeChest.key,
                           })
                         }
-                        className="rpg-btn-gold w-full cursor-pointer px-2 py-1 text-[10.5px] font-bold disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-75"
+                        className="rpg-btn-gold w-full cursor-pointer px-2.5 py-1.5 text-xs font-bold disabled:cursor-not-allowed disabled:border-[#334155] disabled:bg-[#141d2e] disabled:text-[#64748b] disabled:opacity-75"
                       >
                         ⬆ Yükselt ({chestUpgradeEval.cost.nextCapacity} Yuva)
                       </button>
-                      {!chestUpgradeEval.canAfford && chestUpgradeEval.missingSummary && (
-                        <div
-                          data-testid="chest-upgrade-missing-hint"
-                          className="text-[9px] leading-tight text-[#fca5a5]"
-                        >
-                          Eksik: {chestUpgradeEval.missingSummary}
-                        </div>
-                      )}
                     </>
                   )}
                 </div>
@@ -2258,8 +2251,8 @@ export function InventoryModal({
         const pos = clampTooltipPosition(
           hoveredProfession.x,
           hoveredProfession.y,
-          276,
-          176,
+          292,
+          192,
           viewportW,
           viewportH,
           12
@@ -2270,37 +2263,31 @@ export function InventoryModal({
             style={{
               left: `${pos.left}px`,
               top: `${pos.top}px`,
-              width: '276px',
+              width: '292px',
               borderColor: info.accentHex,
             }}
-            className="rpg-tooltip pointer-events-none fixed z-50 p-2.5 text-left text-[11px] text-[#e6eefb]"
+            className="rpg-tooltip pointer-events-none fixed z-50 p-3 text-left text-xs text-[#e6eefb]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-extrabold text-xs" style={{ color: info.accentHex }}>
+              <span className="text-xs font-extrabold" style={{ color: info.accentHex }}>
                 {PROFESSION_ICONS[info.id] ?? '⚒'} {info.name}
               </span>
-              <span className="font-mono text-[10px] font-bold text-[#4ade80]">
-                Sv.{info.level} · {hoveredProfession.xp}/{hoveredProfession.xpToNextLevel} XP
+              <span className="font-mono text-xs font-bold text-[#4ade80]">
+                Sv.{info.level} · {hoveredProfession.xp}/{hoveredProfession.xpToNextLevel}
               </span>
             </div>
-            <div className="rpg-divider-gold my-1.5" />
-            <div className="space-y-1.5 text-[10.5px] leading-snug">
+            <div className="rpg-divider-gold my-2" />
+            <div className="space-y-2 text-xs leading-snug">
               <div>
-                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#8ba5c9]">
-                  Mevcut Etki
-                </div>
+                <div className="font-bold text-[#8ba5c9]">Mevcut Etki</div>
                 <div className="font-semibold text-[#86efac]">{info.currentEffect}</div>
               </div>
               <div>
-                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#8ba5c9]">
-                  XP Kazanımı
-                </div>
+                <div className="font-bold text-[#8ba5c9]">XP Kazanımı</div>
                 <div className="text-[#cbd5e1]">{info.xpSource}</div>
               </div>
               <div>
-                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#8ba5c9]">
-                  Sonraki Seviye
-                </div>
+                <div className="font-bold text-[#8ba5c9]">Sonraki Seviye</div>
                 <div className="font-semibold text-[#fde68a]">{info.nextLevelBonus}</div>
               </div>
             </div>

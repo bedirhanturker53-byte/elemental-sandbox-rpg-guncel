@@ -118,12 +118,15 @@ export interface GameSettings {
   readonly controlMode: ControlMode;
   readonly touchControlScale: number;
   readonly touchActionMode: TouchActionMode;
+  readonly terrariaAimJoystick: boolean;
+  readonly smartCursorEnabled: boolean;
   readonly graphicsQuality: GraphicsQuality;
   readonly devToolsEnabled: boolean;
   readonly enablePlaytestPlugin: boolean;
   readonly hideHelmet: boolean;
   readonly screenShake: boolean;
   readonly minimapSize: MinimapSize;
+  readonly showBottomShortcutBar: boolean;
 }
 
 export type SettingsChangeScope =
@@ -301,6 +304,7 @@ export type UICommandPayload =
       readonly targetId: string;
       readonly enableBot: boolean;
     }
+  | { readonly type: 'PLAYTEST_CLEAR_ACTIVE_BOSS' }
   | { readonly type: 'PLAYTEST_RESET_TELEMETRY' }
   | { readonly type: 'INVENTORY_TOGGLE' }
   | { readonly type: 'INVENTORY_CLOSE' }

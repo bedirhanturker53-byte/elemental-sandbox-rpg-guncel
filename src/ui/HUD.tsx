@@ -86,13 +86,13 @@ const WORLD_LAYER_DISPLAY: Readonly<Record<WorldLayer, string>> = Object.freeze(
   lava_world: 'Lav Dünyası',
 });
 
-const ELEMENT_BADGE_STYLE: Readonly<Record<PlayableElementId, string>> = Object.freeze({
-  fire: 'border-[#c2410c] bg-[#431407]/90 text-[#fdba74]',
-  water: 'border-[#0284c7] bg-[#082f49]/90 text-[#7dd3fc]',
-  earth: 'border-[#4d7c0f] bg-[#1a2e05]/90 text-[#bef264]',
-  air: 'border-[#64748b] bg-[#1e293b]/90 text-[#e0f2fe]',
-  frost: 'border-[#38bdf8] bg-[#082f49]/92 text-[#bae6fd]',
-  lightning: 'border-[#facc15] bg-[#2e2408]/92 text-[#fef08a]',
+const ELEMENT_DOT_COLOR: Readonly<Record<PlayableElementId, string>> = Object.freeze({
+  fire: '#f97316',
+  water: '#38bdf8',
+  earth: '#84cc16',
+  air: '#cbd5e1',
+  frost: '#7dd3fc',
+  lightning: '#facc15',
 });
 
 export interface HudNoticeState {
@@ -148,6 +148,7 @@ interface HUDProps {
   readonly onToggleSpellbook: (event: MouseEvent<HTMLButtonElement>) => void;
   readonly onToggleMute: (event: MouseEvent<HTMLButtonElement>) => void;
   readonly onToggleHelp: (event: MouseEvent<HTMLButtonElement>) => void;
+  readonly showBottomShortcutBar?: boolean;
   readonly onOpenSettings?: () => void;
 }
 
@@ -236,9 +237,14 @@ export function HUD({
   onToggleSpellbook,
   onToggleMute,
   onToggleHelp,
+  showBottomShortcutBar = false,
   onOpenSettings,
 }: HUDProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [devMenuOpen, setDevMenuOpen] = useState(false);
+  const [questTrackerCollapsed, setQuestTrackerCollapsed] = useState(false);
+  const [recipeTrackerCollapsed, setRecipeTrackerCollapsed] = useState(false);
+  const [itemLabelDimmed, setItemLabelDimmed] = useState(false);
   const [tutorialCollapsed, setTutorialCollapsed] = useState(false);
   const [levelUpBanner, setLevelUpBanner] = useState<{
     readonly level: number;
@@ -251,6 +257,18 @@ export function HUD({
   const isPhone = resolvedTier === 'phone';
   const isTablet = resolvedTier === 'tablet';
   const useCompactTopMenu = isPhone || isTablet || isCompactViewport;
+  const activeSlotForFade = hotbar.slots[hotbar.selectedIndex] ?? null;
+  const activeItemFadeKey = `${hotbar.selectedIndex}:${activeSlotForFade?.itemId ?? ''}:${activeSlotForFade?.upgradeLevel ?? 0}`;
+
+  useEffect(() => {
+    setItemLabelDimmed(false);
+    const fadeTimer = window.setTimeout(() => {
+      setItemLabelDimmed(true);
+    }, 2600);
+    return () => {
+      window.clearTimeout(fadeTimer);
+    };
+  }, [activeItemFadeKey]);
 
   useEffect(() => {
     let hideTimer: number | null = null;
@@ -447,288 +465,234 @@ export function HUD({
         }`}
       >
         <div
-          className={`flex flex-col items-start ${isPhone || isTablet ? 'gap-1' : 'gap-2'}`}
+          className={`flex flex-col items-start ${isPhone || isTablet ? 'gap-1' : 'gap-1.5'}`}
           style={
             hudScale !== 1
               ? { transform: `scale(${hudScale})`, transformOrigin: 'top left' }
               : undefined
           }
         >
-          <div
-            className={`rpg-panel-hud flex items-center ${
-              isPhone
-                ? 'gap-1.5 px-1.5 py-0.5'
-                : isTablet
-                  ? 'gap-2 px-2 py-1'
-                  : 'gap-2.5 px-2.5 py-1.5'
-            }`}
-          >
-            <ElementalCrestIcon />
-            <div className="flex flex-col leading-tight">
-              <div className="flex items-center gap-1.5">
-                <h1
-                  data-testid="hud-world-name"
-                  className={`${
-                    isPhone ? 'max-w-24 text-[11px]' : isTablet ? 'max-w-36 text-xs' : 'max-w-44 text-sm'
-                  } truncate whitespace-nowrap font-extrabold tracking-wide text-[#f4f7fb] [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]`}
-                >
-                  {snapshot.worldName || 'Kadim Dünya'}
-                </h1>
-                <span
-                  data-testid="hud-difficulty-badge"
-                  data-difficulty={difficultyProfile.id}
-                  style={{
-                    borderColor:
-                      difficultyProfile.id === 'expert' ? '#ef4444' : difficultyProfile.badgeColor,
-                    color:
-                      difficultyProfile.id === 'expert' ? '#fde047' : difficultyProfile.badgeColor,
-                  }}
-                  className={`border px-1 py-0.5 font-mono text-[9px] font-bold tracking-wider uppercase ${
-                    difficultyProfile.id === 'expert'
-                      ? 'bg-[#361113]/95 shadow-[0_0_8px_rgba(249,115,22,0.35)]'
-                      : 'bg-[#0b1322]'
-                  }`}
-                >
-                  {difficultyProfile.id === 'expert' ? '🔥 UZMAN' : difficultyProfile.name}
-                </span>
-              </div>
-              {!isPhone && !isTablet && (
-                <span className="whitespace-nowrap text-[10.5px] text-[#9fb2cf]">
-                  Elemental Sandbox RPG · v4.6.4
-                </span>
-              )}
-              {!isPhone && !isTablet && snapshot.activeTitleName && (
-                <span
-                  data-testid="hud-active-title"
-                  style={{
-                    borderColor: snapshot.activeTitleColor ?? '#c084fc',
-                    color: snapshot.activeTitleColor ?? '#e9d5ff',
-                  }}
-                  className="mt-0.5 inline-block w-fit max-w-48 truncate border bg-[#140e24]/95 px-1.5 py-0.2 font-mono text-[10px] font-bold tracking-wide"
-                  title={`Aktif Unvan: ${snapshot.activeTitleName}`}
-                >
-                  ✦ {snapshot.activeTitleName}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {autoSaveBadgeVisible && (
-            <div
-              role="status"
-              data-testid="hud-autosave-indicator"
-              className="flex items-center gap-1.5 border border-[#10b981] bg-[#0b261f]/95 px-2 py-0.5 font-mono text-[10px] font-bold text-[#a7f3d0] shadow-[0_3px_0_rgba(6,10,18,0.75)]"
-            >
-              <span aria-hidden="true">💾</span>
-              <span>Otomatik Kaydedildi</span>
-            </div>
-          )}
-
           {snapshot.state === 'PLAYING' && !isAnyModalOpen && !isDead && (
             <section
               aria-label="Karakter Durumu"
               data-testid="hud-vitals"
-              className={`rpg-panel-hud ${
-                isPhone ? 'w-40 p-1.5' : isTablet ? 'w-48 p-2' : 'w-64 p-2.5'
-              } text-[#e7eef8]`}
+              className={`border border-[#2b3f63]/80 bg-[#0b1220]/78 text-[#e7eef8] shadow-[0_3px_0_rgba(5,9,18,0.65)] ${
+                isPhone ? 'w-40 p-1.5' : isTablet ? 'w-44 p-1.5' : 'w-52 px-2 py-1.5'
+              }`}
             >
-              {/* Level Medallion + XP Header */}
-              <div className="mb-1 flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1">
+              {/* Compact Level Badge + Slim XP Strip */}
+              <div className="mb-1 flex items-center gap-1.5">
+                <span
+                  data-testid="hud-level"
+                  title={
+                    snapshot.activeTitleName
+                      ? `Seviye ${combat.level} · Unvan: ${snapshot.activeTitleName}`
+                      : `Seviye ${combat.level}`
+                  }
+                  className="shrink-0 border border-[#f2b749]/90 bg-gradient-to-b from-[#4a340f] to-[#261906] px-1.5 py-0.2 font-mono text-[9.5px] font-extrabold text-[#fef08a]"
+                >
+                  Sv.{combat.level}
+                </span>
+                {combat.godModeEnabled && (
                   <span
-                    data-testid="hud-level"
-                    className={`border border-[#f2b749] bg-gradient-to-b from-[#4a340f] to-[#2b1d07] font-mono font-extrabold text-[#fef08a] shadow-[inset_0_1px_0_rgba(254,240,138,0.3)] ${
-                      isPhone ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'
-                    }`}
+                    data-testid="hud-god-badge"
+                    className="shrink-0 border border-[#c084fc] bg-[#2a1242] px-1 py-0.2 font-mono text-[8.5px] font-bold text-[#e9d5ff]"
                   >
-                    ★ Sv.{combat.level}
+                    GOD
                   </span>
-                  {combat.godModeEnabled && (
-                    <span
-                      data-testid="hud-god-badge"
-                      className="border border-[#c084fc] bg-[#2a1242] px-1 py-0.5 font-mono text-[9px] font-bold text-[#e9d5ff]"
-                    >
-                      GOD
-                    </span>
-                  )}
-                  {combat.unspentStatPoints > 0 && (
-                    <span
-                      data-testid="hud-unspent-points"
-                      className="border border-[#34d399] bg-[#0d2e24] px-1 py-0.5 font-mono text-[9px] font-bold text-[#6ee7b7]"
-                    >
-                      +{combat.unspentStatPoints}
-                    </span>
-                  )}
+                )}
+                {combat.unspentStatPoints > 0 && (
+                  <span
+                    data-testid="hud-unspent-points"
+                    title={`${combat.unspentStatPoints} dağıtılmamış stat puanı (I)`}
+                    className="shrink-0 border border-[#34d399] bg-[#0d2e24] px-1 py-0.2 font-mono text-[8.5px] font-bold text-[#6ee7b7]"
+                  >
+                    +{combat.unspentStatPoints}
+                  </span>
+                )}
+                <div
+                  className="rpg-bar-track h-1 flex-1 overflow-hidden"
+                  title={`XP ${combat.xp}/${combat.xpToNextLevel}`}
+                >
+                  <div
+                    className="rpg-bar-xp h-full transition-[width] duration-150"
+                    style={{ width: `${xpPct}%` }}
+                  />
                 </div>
                 <span
                   data-testid="hud-xp-value"
-                  className={`font-mono tabular-nums text-[#9fb2cf] ${
-                    isPhone ? 'text-[9px]' : 'text-[10px]'
-                  }`}
+                  className="shrink-0 font-mono text-[8.5px] tabular-nums text-[#8da3c4]"
                 >
-                  {isPhone ? `${combat.xp}/${combat.xpToNextLevel}` : `XP ${combat.xp}/${combat.xpToNextLevel}`}
+                  {combat.xp}/{combat.xpToNextLevel}
                 </span>
               </div>
 
-              {/* XP Slim Bar */}
-              <div className={`rpg-bar-track w-full overflow-hidden ${isPhone ? 'mb-1 h-1' : 'mb-1.5 h-1.5'}`}>
+              {/* Sleek HP Bar (Icon + Slim Track + Overlaid Tabular Value) */}
+              <div className="mb-1 flex items-center gap-1.5" title={`Can: ${combat.hp}/${combat.maxHealth}`}>
+                <span aria-hidden="true" className="w-3 shrink-0 text-center text-[10px] leading-none text-[#f87171]">
+                  ❤
+                </span>
                 <div
-                  className="rpg-bar-xp h-full transition-[width] duration-150"
-                  style={{ width: `${xpPct}%` }}
-                />
-              </div>
-
-              {/* HP Bar */}
-              <div className={isPhone ? 'mb-1' : 'mb-1.5'}>
-                <div className={`mb-0.5 flex items-center justify-between font-mono tabular-nums ${isPhone ? 'text-[9px]' : 'text-[10px]'}`}>
-                  <span className="font-bold text-[#fca5a5]">❤ CAN</span>
-                  <span data-testid="hud-hp-value" className="font-bold text-[#f8fafc]">
-                    {combat.hp}/{combat.maxHealth}
-                  </span>
-                </div>
-                <div className={`rpg-bar-track w-full overflow-hidden border-[#5b212a] ${isPhone ? 'h-1.5' : isTablet ? 'h-2' : 'h-2.5'}`}>
+                  className={`rpg-bar-track relative flex-1 overflow-hidden border-[#5b212a] ${
+                    isPhone ? 'h-3' : 'h-3.5'
+                  }`}
+                >
                   <div
                     className="rpg-bar-hp h-full transition-[width] duration-150"
                     style={{ width: `${hpPct}%` }}
                   />
+                  <span
+                    data-testid="hud-hp-value"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-end pr-1.5 font-mono text-[9.5px] leading-none font-bold tabular-nums text-[#f8fafc] [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]"
+                  >
+                    {combat.hp}/{combat.maxHealth}
+                  </span>
                 </div>
               </div>
 
-              {/* Mana Bar + Combat-Aware Regen Indicator */}
-              <div className={isPhone ? 'mb-0.5' : 'mb-1.5'}>
-                <div className={`mb-0.5 flex items-center justify-between gap-1 font-mono tabular-nums ${isPhone ? 'text-[9px]' : 'text-[10px]'}`}>
-                  <div className="flex items-center gap-1">
-                    <span className="font-bold text-[#93c5fd]">✦ MANA</span>
-                    {!isPhone && (
-                      <span
-                        data-testid="hud-mana-regen"
-                        data-in-combat={combat.inCombat ? 'true' : 'false'}
-                        className={`border px-1 text-[8.5px] font-semibold ${
-                          combat.inCombat
-                            ? 'border-[#b45309] bg-[#331f0a] text-[#fdba74]'
-                            : 'border-[#1e3a5f] bg-[#0c1e36] text-[#7dd3fc]'
-                        }`}
-                      >
-                        {combat.inCombat
-                          ? `+${combat.manaRegenPerSec.toFixed(1)}/sn`
-                          : `+${combat.manaRegenPerSec.toFixed(1)}/sn`}
-                      </span>
-                    )}
-                  </div>
-                  <span data-testid="hud-mana-value" className="font-bold text-[#f8fafc]">
-                    {combat.mana}/{combat.maxMana}
-                  </span>
-                </div>
-                <div className={`rpg-bar-track w-full overflow-hidden border-[#1d3a5c] ${isPhone ? 'h-1.5' : isTablet ? 'h-2' : 'h-2.5'}`}>
+              {/* Sleek Mana Bar (Icon + Slim Track + Overlaid Tabular Value) */}
+              <div
+                className="mb-1 flex items-center gap-1.5"
+                title={`Mana: ${combat.mana}/${combat.maxMana} (+${combat.manaRegenPerSec.toFixed(1)}/sn${combat.inCombat ? ', Savaşta' : ''})`}
+              >
+                <span aria-hidden="true" className="w-3 shrink-0 text-center text-[10px] leading-none text-[#60a5fa]">
+                  ✦
+                </span>
+                <div
+                  className={`rpg-bar-track relative flex-1 overflow-hidden border-[#1d3a5c] ${
+                    isPhone ? 'h-3' : 'h-3.5'
+                  }`}
+                >
                   <div
                     className="rpg-bar-mana h-full transition-[width] duration-150"
                     style={{ width: `${manaPct}%` }}
                   />
+                  <span
+                    data-testid="hud-mana-value"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-end pr-1.5 font-mono text-[9.5px] leading-none font-bold tabular-nums text-[#f8fafc] [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]"
+                  >
+                    {combat.mana}/{combat.maxMana}
+                  </span>
                 </div>
+                <span
+                  data-testid="hud-mana-regen"
+                  data-in-combat={combat.inCombat ? 'true' : 'false'}
+                  className="sr-only"
+                >
+                  +{combat.manaRegenPerSec.toFixed(1)}/sn
+                </span>
               </div>
 
-              {/* Breath Bar (v1.4.0 — visible only while submerged or breath < 100%) */}
+              {/* Breath Bar (visible only while submerged or breath < 100%) */}
               {(combat.isSubmerged || (combat.breathPercent ?? 100) < 100) && (
-                <div className={isPhone ? 'mt-1 mb-0.5' : 'mb-2'} data-testid="hud-breath-bar">
-                  <div className="mb-0.5 flex items-center justify-between font-mono text-[9.5px] tabular-nums">
-                    <span className="font-bold text-[#67e8f9]">🫧 NEFES</span>
-                    <span data-testid="hud-breath-value" className="font-bold text-[#e0f2fe]">
-                      {(combat.waterBreathingRemainingMs ?? 0) > 0
-                        ? `İKSİR (${Math.ceil((combat.waterBreathingRemainingMs ?? 0) / 1000)}s)`
-                        : `%${combat.breathPercent ?? 100}`}
-                    </span>
-                  </div>
-                  <div className="rpg-bar-track h-1.5 w-full overflow-hidden border-[#0284c7]">
+                <div className="mb-1 flex items-center gap-1.5" data-testid="hud-breath-bar">
+                  <span aria-hidden="true" className="w-3 shrink-0 text-center text-[10px] leading-none text-[#67e8f9]">
+                    🫧
+                  </span>
+                  <div className="rpg-bar-track relative h-3 flex-1 overflow-hidden border-[#0284c7]">
                     <div
                       className={`h-full transition-[width] duration-150 ${
-                        (combat.breathPercent ?? 100) <= 25
-                          ? 'rpg-bar-hp'
-                          : 'rpg-bar-breath'
+                        (combat.breathPercent ?? 100) <= 25 ? 'rpg-bar-hp' : 'rpg-bar-breath'
                       }`}
                       style={{ width: `${Math.max(0, Math.min(100, combat.breathPercent ?? 100))}%` }}
                     />
+                    <span
+                      data-testid="hud-breath-value"
+                      className="pointer-events-none absolute inset-0 flex items-center justify-end pr-1.5 font-mono text-[9px] leading-none font-bold tabular-nums text-[#e0f2fe] [text-shadow:0_1px_2px_rgba(0,0,0,0.95)]"
+                    >
+                      {(combat.waterBreathingRemainingMs ?? 0) > 0
+                        ? `${Math.ceil((combat.waterBreathingRemainingMs ?? 0) / 1000)}s`
+                        : `%${combat.breathPercent ?? 100}`}
+                    </span>
                   </div>
                 </div>
               )}
 
-              {/* Wallet Row: Gold / Silver / Copper & Ancient Tokens */}
+              {/* Single Compact Bottom Row: Coins + Ancient Tokens (left) | Dash & Special Mini Icons (right) */}
               {!isPhone && !isCompactViewport && (
-                <div
-                  data-testid="hud-wallet"
-                  data-copper={combat.wallet.copper}
-                  data-ancient-tokens={combat.wallet.ancientTokens}
-                  className="mb-1.5 flex items-center justify-between gap-2 border-t border-[#24344f] pt-1.5 font-mono text-[10px] tabular-nums"
-                >
+                <div className="mt-1 flex items-center justify-between gap-1.5 border-t border-[#22324f]/80 pt-1 font-mono text-[9.5px] tabular-nums">
                   <div
-                    data-testid="hud-wallet-coins"
-                    className="flex items-center gap-1.5 font-bold"
-                    title={`Toplam ${combat.wallet.copper} Bakır (${formatCopperCoins(combat.wallet.copper)})`}
+                    data-testid="hud-wallet"
+                    data-copper={combat.wallet.copper}
+                    data-ancient-tokens={combat.wallet.ancientTokens}
+                    className="flex min-w-0 items-center gap-1.5"
                   >
-                    {walletBreakdown.gold > 0 && (
-                      <span className="text-[#fbbf24]">{walletBreakdown.gold}A</span>
-                    )}
-                    {(walletBreakdown.silver > 0 || walletBreakdown.gold > 0) && (
-                      <span className="text-[#cbd5e1]">{walletBreakdown.silver}G</span>
-                    )}
-                    <span className="text-[#fb923c]">{walletBreakdown.copper}B</span>
-                  </div>
-                  <span
-                    data-testid="hud-wallet-tokens"
-                    className="border border-[#6d28d9]/75 bg-[#1e1036] px-1.5 py-0.5 text-[9.5px] font-bold text-[#ddd6fe]"
-                    title="Kadim Para (Ölümde kaybedilmez)"
-                  >
-                    Kadim: {combat.wallet.ancientTokens}
-                  </span>
-                </div>
-              )}
-
-              {/* Dash & Special Attack Cooldown Badges */}
-              {!isCompactViewport && (
-                <div
-                  data-testid="hud-cooldowns"
-                  className="grid grid-cols-2 gap-1.5 border-t border-[#24344f] pt-1.5 font-mono text-[10px] tabular-nums"
-                >
-                  <div
-                    data-testid="hud-dash-badge"
-                    className={`flex items-center justify-between border px-1.5 py-0.5 ${
-                      combat.isInvulnerable
-                        ? 'border-[#38bdf8] bg-[#0c3147] text-[#e0f2fe]'
-                        : dashReady
-                          ? 'border-[#2c4b47] bg-[#102624] text-[#6ee7b7]'
-                          : 'border-[#3b4761] bg-[#141d30] text-[#94a3b8]'
-                    }`}
-                  >
-                    <span>Atılma</span>
-                    <span className="font-bold">
-                      {combat.isInvulnerable
-                        ? 'I-FRAME'
-                        : dashReady
-                          ? 'HAZIR'
-                          : `${(combat.dashCooldownRemainingMs / 1000).toFixed(1)}s`}
+                    <div
+                      data-testid="hud-wallet-coins"
+                      className="flex items-center gap-1 font-bold"
+                      title={`Cüzdan: ${formatCopperCoins(combat.wallet.copper)}`}
+                    >
+                      {walletBreakdown.gold > 0 && (
+                        <span className="text-[#fbbf24]">{walletBreakdown.gold}A</span>
+                      )}
+                      {(walletBreakdown.silver > 0 || walletBreakdown.gold > 0) && (
+                        <span className="text-[#cbd5e1]">{walletBreakdown.silver}G</span>
+                      )}
+                      <span className="text-[#fb923c]">{walletBreakdown.copper}B</span>
+                    </div>
+                    <span
+                      data-testid="hud-wallet-tokens"
+                      className="font-bold text-[#c4b5fd]"
+                      title={`Kadim Para: ${combat.wallet.ancientTokens} (Ölümde kaybedilmez)`}
+                    >
+                      ◈{combat.wallet.ancientTokens}
                     </span>
                   </div>
 
-                  <div
-                    data-testid="hud-special-badge"
-                    className={`flex items-center justify-between border px-1.5 py-0.5 ${
-                      combat.isParryWindow
-                        ? 'border-[#fde047] bg-[#3d310c] text-[#fef08a]'
-                        : combat.isBlocking
-                          ? 'border-[#60a5fa] bg-[#13294a] text-[#bfdbfe]'
-                          : specialReady
-                            ? 'border-[#544628] bg-[#241e12] text-[#fde68a]'
-                            : 'border-[#3b4761] bg-[#141d30] text-[#94a3b8]'
-                    }`}
-                  >
-                    <span>{combat.activeWeaponType === 'shield' ? 'Kalkan' : 'Özel'}</span>
-                    <span className="font-bold">
+                  <div data-testid="hud-cooldowns" className="flex shrink-0 items-center gap-1">
+                    <span
+                      data-testid="hud-dash-badge"
+                      title={
+                        combat.isInvulnerable
+                          ? 'Atılma: Dokunulmazlık (Shift)'
+                          : dashReady
+                            ? 'Atılma Hazır (Shift)'
+                            : `Atılma Bekleme: ${(combat.dashCooldownRemainingMs / 1000).toFixed(1)}s`
+                      }
+                      className={`inline-flex h-4 min-w-5 items-center justify-center border px-1 text-[9px] font-extrabold transition-colors ${
+                        combat.isInvulnerable
+                          ? 'border-[#38bdf8] bg-[#0c3147] text-[#e0f2fe] shadow-[0_0_6px_rgba(56,189,248,0.65)]'
+                          : dashReady
+                            ? 'border-[#34d399]/80 bg-[#0d2d25] text-[#6ee7b7] shadow-[0_0_5px_rgba(52,211,153,0.45)]'
+                            : 'border-[#334155] bg-[#11192b] text-[#7c90ad]'
+                      }`}
+                    >
+                      {combat.isInvulnerable
+                        ? '✦'
+                        : dashReady
+                          ? '⚡'
+                          : `${(combat.dashCooldownRemainingMs / 1000).toFixed(1)}`}
+                    </span>
+                    <span
+                      data-testid="hud-special-badge"
+                      title={
+                        combat.isParryWindow
+                          ? 'Kusursuz Savuşturma!'
+                          : combat.isBlocking
+                            ? 'Kalkan Bloku Aktif'
+                            : specialReady
+                              ? `${combat.activeWeaponType === 'shield' ? 'Kalkan' : 'Özel Saldırı'} Hazır (Sağ Tık)`
+                              : `Özel Bekleme: ${(combat.specialCooldownRemainingMs / 1000).toFixed(1)}s`
+                      }
+                      className={`inline-flex h-4 min-w-5 items-center justify-center border px-1 text-[9px] font-extrabold transition-colors ${
+                        combat.isParryWindow
+                          ? 'border-[#fde047] bg-[#3d310c] text-[#fef08a] shadow-[0_0_6px_rgba(250,204,21,0.7)]'
+                          : combat.isBlocking
+                            ? 'border-[#60a5fa] bg-[#13294a] text-[#bfdbfe]'
+                            : specialReady
+                              ? 'border-[#f2b749]/80 bg-[#2c210b] text-[#fde68a] shadow-[0_0_5px_rgba(242,183,73,0.4)]'
+                              : 'border-[#334155] bg-[#11192b] text-[#7c90ad]'
+                      }`}
+                    >
                       {combat.isParryWindow
-                        ? 'PARRY!'
+                        ? '★'
                         : combat.isBlocking
-                          ? 'BLOK'
+                          ? '🛡'
                           : specialReady
-                            ? 'HAZIR'
-                            : `${(combat.specialCooldownRemainingMs / 1000).toFixed(1)}s`}
+                            ? combat.activeWeaponType === 'shield'
+                              ? '🛡'
+                              : '⚔'
+                            : `${(combat.specialCooldownRemainingMs / 1000).toFixed(1)}`}
                     </span>
                   </div>
                 </div>
@@ -740,7 +704,7 @@ export function HUD({
                 (combat.waterBreathingRemainingMs ?? 0) > 0) && (
                 <div
                   data-testid="hud-status-effects"
-                  className="mt-1.5 flex flex-wrap gap-1 border-t border-[#24344f] pt-1.5 font-mono text-[9.5px] tabular-nums"
+                  className="mt-1 flex flex-wrap gap-1 border-t border-[#22324f]/80 pt-1 font-mono text-[9px] tabular-nums"
                 >
                   {combat.activeStatusEffects.map((effect) => {
                     const meta = STATUS_EFFECT_META[effect.id];
@@ -749,24 +713,22 @@ export function HUD({
                       <div
                         key={effect.id}
                         data-testid={`hud-status-${effect.id}`}
+                        title={`${meta.label} (${(effect.remainingMs / 1000).toFixed(1)}s)`}
                         style={{ borderColor: meta.colorHex }}
-                        className="flex items-center gap-1 border bg-[#101c30] px-1.5 py-0.5"
+                        className="flex items-center gap-0.5 border bg-[#0d172a]/90 px-1 py-0.2"
                       >
                         {iconUrl && (
                           <img
                             src={iconUrl}
                             alt={meta.label}
-                            width={14}
-                            height={14}
+                            width={12}
+                            height={12}
                             draggable={false}
-                            className="h-3.5 w-3.5 shrink-0 [image-rendering:pixelated]"
+                            className="h-3 w-3 shrink-0 [image-rendering:pixelated]"
                           />
                         )}
-                        <span style={{ color: meta.colorHex }} className="font-bold">
-                          {meta.shortLabel}
-                        </span>
                         <span className="text-[#cbd8eb]">
-                          {(effect.remainingMs / 1000).toFixed(1)}s
+                          {(effect.remainingMs / 1000).toFixed(0)}s
                         </span>
                       </div>
                     );
@@ -774,9 +736,10 @@ export function HUD({
                   {combat.fireResistRemainingMs > 0 && (
                     <div
                       data-testid="hud-buff-fire-resist"
-                      className="flex items-center gap-1 border border-[#f97316] bg-[#2c1509] px-1.5 py-0.5 text-[#fdba74]"
+                      title={`Ateş Direnci +%50 (${Math.ceil(combat.fireResistRemainingMs / 1000)}s)`}
+                      className="flex items-center gap-0.5 border border-[#f97316]/80 bg-[#2c1509]/90 px-1 py-0.2 text-[#fdba74]"
                     >
-                      <span className="font-bold">Ateş Dir. +%50</span>
+                      <span>🔥</span>
                       <span className="text-[#fde68a]">
                         {Math.ceil(combat.fireResistRemainingMs / 1000)}s
                       </span>
@@ -785,9 +748,10 @@ export function HUD({
                   {(combat.waterBreathingRemainingMs ?? 0) > 0 && (
                     <div
                       data-testid="hud-buff-water-breathing"
-                      className="flex items-center gap-1 border border-[#06b6d4] bg-[#082f49] px-1.5 py-0.5 text-[#67e8f9]"
+                      title={`Su Altı Nefes (${Math.ceil((combat.waterBreathingRemainingMs ?? 0) / 1000)}s)`}
+                      className="flex items-center gap-0.5 border border-[#06b6d4]/80 bg-[#082f49]/90 px-1 py-0.2 text-[#67e8f9]"
                     >
-                      <span className="font-bold">🫧 Su Altı Nefes</span>
+                      <span>🫧</span>
                       <span className="text-[#cffafe]">
                         {Math.ceil((combat.waterBreathingRemainingMs ?? 0) / 1000)}s
                       </span>
@@ -798,7 +762,18 @@ export function HUD({
             </section>
           )}
 
-          {/* v3.9.0 Compact HUD Active Food Buff Bar (directly below top-left stat panel, mobile 844×390 safe) */}
+          {autoSaveBadgeVisible && (
+            <div
+              role="status"
+              data-testid="hud-autosave-indicator"
+              className="flex items-center gap-1 border border-[#10b981]/80 bg-[#0b261f]/85 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#a7f3d0]"
+            >
+              <span aria-hidden="true">💾</span>
+              <span>Kaydedildi</span>
+            </div>
+          )}
+
+          {/* Compact HUD Active Food Buff Bar */}
           {snapshot.state === 'PLAYING' &&
             !isAnyModalOpen &&
             !isDead &&
@@ -819,7 +794,7 @@ export function HUD({
                   data-buff-count={activeFoodBuffs.length}
                   aria-label="Aktif Yemek Etkileri"
                   className={`pointer-events-auto flex flex-wrap items-center gap-1 ${
-                    isCompactViewport ? 'max-w-48' : 'max-w-64'
+                    isCompactViewport ? 'max-w-44' : 'max-w-52'
                   }`}
                 >
                   {activeFoodBuffs.map((mealBuff) => {
@@ -837,16 +812,19 @@ export function HUD({
                         key={mealBuff.itemId}
                         title={tooltipText}
                         data-testid={`hud-food-buff-${mealBuff.itemId}`}
-                        className="group relative flex items-center gap-1 border border-[#d97706] bg-[#241607]/95 px-1.5 py-0.5 font-mono text-[9.5px] tabular-nums shadow-[0_2px_0_rgba(6,10,18,0.8)]"
+                        className="group relative flex items-center gap-1 border border-[#d97706]/80 bg-[#1e1206]/85 px-1 py-0.5 font-mono text-[9px] tabular-nums"
                       >
-                        {mealIconUrl && (
+                        {mealIconUrl && mealDef && (
                           <img
                             src={mealIconUrl}
                             alt={mealBuff.name}
-                            width={14}
-                            height={14}
+                            width={13}
+                            height={13}
                             draggable={false}
-                            className="h-3.5 w-3.5 shrink-0 [image-rendering:pixelated]"
+                            onError={(e) =>
+                              assetRegistry.handleIconImgError(mealDef.iconKey, e.currentTarget)
+                            }
+                            className="h-3 w-3 shrink-0 object-contain [image-rendering:pixelated]"
                           />
                         )}
                         <span
@@ -855,7 +833,6 @@ export function HUD({
                         >
                           {formatEventCountdown(remSec)}
                         </span>
-                        {/* Hover Tooltip */}
                         <div className="pointer-events-none absolute top-full left-0 z-40 mt-1 hidden w-48 border border-[#f59e0b] bg-[#130d06]/98 px-2 py-1.5 text-left shadow-lg group-hover:block">
                           <div className="font-sans text-[10.5px] font-bold text-[#fde68a]">
                             {mealBuff.name}
@@ -873,7 +850,7 @@ export function HUD({
               );
             })()}
 
-          {/* Compact HUD Quest Tracker (max 3 tracked quests, docked cleanly below vitals on desktop) */}
+          {/* Frameless Minimal Quest Tracker (1-click collapsible, translucent) */}
           {snapshot.state === 'PLAYING' &&
             !isAnyModalOpen &&
             !isDead &&
@@ -882,63 +859,80 @@ export function HUD({
               <aside
                 aria-label="Görev Takibi"
                 data-testid="hud-quest-tracker"
-                className="pointer-events-auto w-64 border border-[#334666] bg-[#0e1729]/90 p-2 text-[#e7eef8] shadow-[0_4px_0_rgba(6,10,18,0.75)] select-none"
+                data-collapsed={questTrackerCollapsed ? 'true' : 'false'}
+                className="pointer-events-auto w-52 border-l-2 border-[#f2b749]/75 bg-[#0b1220]/55 px-2 py-1 text-[#e7eef8] select-none transition-colors hover:bg-[#0b1220]/75"
               >
-                <div className="mb-1.5 flex items-center justify-between border-b border-[#24344f] pb-1">
-                  <span className="text-[10px] font-bold tracking-wider text-[#f2b749] uppercase">
-                    Görev Takibi ({trackedQuestViews.length}/{MAX_TRACKED_QUESTS})
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  data-testid="hud-quest-tracker-toggle"
+                  aria-expanded={!questTrackerCollapsed}
+                  title={questTrackerCollapsed ? 'Görev takibini genişlet' : 'Görev takibini daralt'}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    setQuestTrackerCollapsed((prev) => !prev);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-1 text-left font-mono text-[9.5px] font-bold tracking-wide text-[#fde68a]/90 hover:text-white"
+                >
+                  <span className="flex items-center gap-1">
+                    <span aria-hidden="true">📜</span>
+                    <span>Görevler ({trackedQuestViews.length})</span>
                   </span>
-                  <span className="font-mono text-[9px] text-[#8da3c4]">J · Günlük</span>
-                </div>
-                <div className="space-y-1.5">
-                  {trackedQuestViews.map((q) => {
-                    const isReady = q.progress.status === 'ready_to_claim';
-                    const activeObj =
-                      q.definition.objectives.find(
-                        (o) => (q.progress.objectiveCounts[o.id] ?? 0) < o.requiredCount
-                      ) ?? q.definition.objectives[0];
-                    const objCurr = activeObj
-                      ? Math.min(
-                          activeObj.requiredCount,
-                          q.progress.objectiveCounts[activeObj.id] ?? 0
-                        )
-                      : 0;
-                    return (
-                      <div
-                        key={q.definition.id}
-                        data-testid={`hud-tracked-quest-${q.definition.id}`}
-                        className={`border px-2 py-1 ${
-                          isReady
-                            ? 'border-[#10b981] bg-[#0d2820]/95'
-                            : 'border-[#24344f] bg-[#121e35]/95'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-[10.5px] font-bold text-[#f4f7fb]">
-                            {q.definition.title}
-                          </span>
-                          {isReady && (
-                            <span className="shrink-0 font-mono text-[9px] font-bold text-[#6ee7b7]">
-                              ÖDÜL (J)
+                  <span aria-hidden="true" className="text-[#9fb2cf]">
+                    {questTrackerCollapsed ? '▸' : '▾'}
+                  </span>
+                </button>
+                {!questTrackerCollapsed && (
+                  <div className="mt-1 space-y-1">
+                    {trackedQuestViews.map((q) => {
+                      const isReady = q.progress.status === 'ready_to_claim';
+                      const activeObj =
+                        q.definition.objectives.find(
+                          (o) => (q.progress.objectiveCounts[o.id] ?? 0) < o.requiredCount
+                        ) ?? q.definition.objectives[0];
+                      const objCurr = activeObj
+                        ? Math.min(
+                            activeObj.requiredCount,
+                            q.progress.objectiveCounts[activeObj.id] ?? 0
+                          )
+                        : 0;
+                      return (
+                        <div
+                          key={q.definition.id}
+                          data-testid={`hud-tracked-quest-${q.definition.id}`}
+                          className={`pl-1 ${
+                            isReady
+                              ? 'border-l border-[#10b981]'
+                              : 'border-l border-[#334666]/70'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="truncate text-[10px] font-semibold text-[#f4f7fb] [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
+                              {q.definition.title}
                             </span>
+                            {isReady && (
+                              <span className="shrink-0 font-mono text-[8.5px] font-bold text-[#6ee7b7]">
+                                ✓ ÖDÜL
+                              </span>
+                            )}
+                          </div>
+                          {activeObj && !isReady && (
+                            <div className="flex items-center justify-between gap-1.5 font-mono text-[9px] text-[#b7c7df]">
+                              <span className="truncate">{activeObj.description}</span>
+                              <span className="shrink-0 tabular-nums font-bold text-[#fde68a]">
+                                {objCurr}/{activeObj.requiredCount}
+                              </span>
+                            </div>
                           )}
                         </div>
-                        {activeObj && !isReady && (
-                          <div className="mt-0.5 flex items-center justify-between gap-2 font-mono text-[9.5px] text-[#a9bbd6]">
-                            <span className="truncate">{activeObj.description}</span>
-                            <span className="shrink-0 tabular-nums font-bold text-[#fde68a]">
-                              {objCurr}/{activeObj.requiredCount}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </aside>
             )}
 
-          {/* Compact HUD Recipe Tracker (max 3 tracked recipes, cleanly stacked below vitals on desktop) */}
+          {/* Frameless Minimal Recipe Tracker (1-click collapsible, translucent) */}
           {snapshot.state === 'PLAYING' &&
             !isAnyModalOpen &&
             !isDead &&
@@ -947,101 +941,125 @@ export function HUD({
               <aside
                 aria-label="Tarif Takibi"
                 data-testid="hud-recipe-tracker"
-                className="pointer-events-auto w-64 border border-[#334666] bg-[#0e1729]/90 p-2.5 text-[#e7eef8] shadow-[0_4px_0_rgba(6,10,18,0.75)] select-none"
+                data-collapsed={recipeTrackerCollapsed ? 'true' : 'false'}
+                className="pointer-events-auto w-52 border-l-2 border-[#34d399]/75 bg-[#0b1220]/55 px-2 py-1 text-[#e7eef8] select-none transition-colors hover:bg-[#0b1220]/75"
               >
-                <div className="mb-1.5 flex items-center justify-between border-b border-[#24344f] pb-1">
-                  <span className="text-[10px] font-bold tracking-wider text-[#f2b749] uppercase">
-                    Tarif Takibi ({crafting.trackedRecipes.length}/3)
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  data-testid="hud-recipe-tracker-toggle"
+                  aria-expanded={!recipeTrackerCollapsed}
+                  title={recipeTrackerCollapsed ? 'Tarif takibini genişlet' : 'Tarif takibini daralt'}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    setRecipeTrackerCollapsed((prev) => !prev);
+                  }}
+                  className="flex w-full cursor-pointer items-center justify-between gap-1 text-left font-mono text-[9.5px] font-bold tracking-wide text-[#a7f3d0]/90 hover:text-white"
+                >
+                  <span className="flex items-center gap-1">
+                    <span aria-hidden="true">⚒</span>
+                    <span>Tarifler ({crafting.trackedRecipes.length})</span>
                   </span>
-                  <span className="font-mono text-[9px] text-[#8da3c4]">C · Üretim</span>
-                </div>
-                <div className="space-y-2">
-                  {crafting.trackedRecipes.map((tracked) => {
-                    const outDef = getItemById(tracked.outputItemId);
-                    const outIcon = outDef ? assetRegistry.getIconDataUrl(outDef.iconKey) : null;
-                    const isReady = tracked.status === 'craftable';
-                    return (
-                      <div
-                        key={tracked.recipeId}
-                        data-testid={`tracked-recipe-${tracked.recipeId}`}
-                        className="border border-[#24344f] bg-[#121e35]/95 p-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            {outIcon && (
-                              <img
-                                src={outIcon}
-                                alt={outDef?.name ?? tracked.outputItemId}
-                                width={16}
-                                height={16}
-                                draggable={false}
-                                className="h-4 w-4 shrink-0 [image-rendering:pixelated]"
-                              />
-                            )}
-                            <span className="truncate text-[11px] font-bold text-[#f4f7fb]">
-                              {outDef?.name ?? tracked.outputItemId}
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            {isReady && (
-                              <span className="font-mono text-[9px] font-bold text-[#6ee7b7]">
-                                HAZIR
+                  <span aria-hidden="true" className="text-[#9fb2cf]">
+                    {recipeTrackerCollapsed ? '▸' : '▾'}
+                  </span>
+                </button>
+                {!recipeTrackerCollapsed && (
+                  <div className="mt-1 space-y-1.5">
+                    {crafting.trackedRecipes.map((tracked) => {
+                      const outDef = getItemById(tracked.outputItemId);
+                      const outIcon = outDef ? assetRegistry.getIconDataUrl(outDef.iconKey) : null;
+                      const isReady = tracked.status === 'craftable';
+                      return (
+                        <div
+                          key={tracked.recipeId}
+                          data-testid={`tracked-recipe-${tracked.recipeId}`}
+                          className="border-l border-[#2d4561]/80 pl-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <div className="flex min-w-0 items-center gap-1">
+                              {outIcon && outDef && (
+                                <img
+                                  src={outIcon}
+                                  alt={outDef.name}
+                                  width={14}
+                                  height={14}
+                                  draggable={false}
+                                  onError={(e) =>
+                                    assetRegistry.handleIconImgError(
+                                      outDef.iconKey,
+                                      e.currentTarget
+                                    )
+                                  }
+                                  className="h-3.5 w-3.5 shrink-0 object-contain [image-rendering:pixelated]"
+                                />
+                              )}
+                              <span className="truncate text-[10px] font-semibold text-[#f4f7fb]">
+                                {outDef?.name ?? tracked.outputItemId}
                               </span>
-                            )}
-                            <button
-                              type="button"
-                              tabIndex={-1}
-                              aria-label="Takibi Kaldır"
-                              onClick={(event) => {
-                                event.currentTarget.blur();
-                                eventBus.emit('UI_COMMAND', {
-                                  type: 'CRAFTING_TOGGLE_TRACK',
-                                  recipeId: tracked.recipeId,
-                                });
-                              }}
-                              className="cursor-pointer px-1 font-mono text-[10px] text-[#8da3c4] hover:text-white"
-                            >
-                              ×
-                            </button>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {isReady && (
+                                <span className="font-mono text-[8.5px] font-bold text-[#6ee7b7]">
+                                  ✓
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                aria-label="Takibi Kaldır"
+                                onClick={(event) => {
+                                  event.currentTarget.blur();
+                                  eventBus.emit('UI_COMMAND', {
+                                    type: 'CRAFTING_TOGGLE_TRACK',
+                                    recipeId: tracked.recipeId,
+                                  });
+                                }}
+                                className="cursor-pointer px-0.5 font-mono text-[10px] text-[#8da3c4] hover:text-white"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                          <div className="mt-0.5 space-y-0.5 pl-4 font-mono text-[9px]">
+                            {tracked.ingredients.map((ing) => {
+                              const ingDef = getItemById(ing.itemId);
+                              const ok = ing.available >= ing.required;
+                              return (
+                                <div
+                                  key={ing.itemId}
+                                  className="flex items-center justify-between gap-1.5"
+                                >
+                                  <span className="truncate text-[#a9bbd6]">
+                                    {ingDef?.name ?? ing.itemId}
+                                  </span>
+                                  <span
+                                    className={`tabular-nums font-bold ${
+                                      ok ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'
+                                    }`}
+                                  >
+                                    {ing.available}/{ing.required}
+                                  </span>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
-                        <div className="mt-1 space-y-0.5 pl-5 font-mono text-[10px]">
-                          {tracked.ingredients.map((ing) => {
-                            const ingDef = getItemById(ing.itemId);
-                            const ok = ing.available >= ing.required;
-                            return (
-                              <div
-                                key={ing.itemId}
-                                className="flex items-center justify-between gap-2"
-                              >
-                                <span className="truncate text-[#a9bbd6]">
-                                  {ingDef?.name ?? ing.itemId}
-                                </span>
-                                <span
-                                  className={`tabular-nums font-bold ${
-                                    ok ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'
-                                  }`}
-                                >
-                                  {ing.available}/{ing.required}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </aside>
             )}
         </div>
 
-        {/* TOP-CENTER CRISP WORLD BAR (Biome · Element · Layer · Clock · Weather) */}
+        {/* TOP-CENTER MINIMAL TRANSLUCENT WORLD BAR (Biome · Clock · Weather/Env Icons) */}
         {!isPhone && !isCompactViewport && (
           <div
             data-testid="hud-coords"
-            className={`rpg-panel-hud pointer-events-none flex items-center whitespace-nowrap font-mono tabular-nums text-[#e7eef8] ${
-              isTablet ? 'h-8 gap-1.5 px-2 text-[10px]' : 'h-9 gap-2 px-3 text-[11px]'
+            title={`${biomeDef.name} · Element: ${elementName} · Katman: ${layerLabel} · ${clockLabel} (${phaseLabel})`}
+            className={`pointer-events-auto flex items-center whitespace-nowrap border border-[#2b3f63]/80 bg-[#0b1220]/74 font-mono tabular-nums text-[#e7eef8] shadow-[0_2px_0_rgba(5,9,18,0.55)] ${
+              isTablet ? 'h-7 gap-1.5 px-2 text-[10px]' : 'h-7 gap-2 px-2.5 text-[10.5px]'
             }`}
             style={
               hudScale !== 1
@@ -1051,16 +1069,20 @@ export function HUD({
           >
             <div className="flex items-center gap-1.5">
               <span
+                data-testid="hud-element"
+                aria-label={`Element: ${elementName}`}
+                title={`Baskın Element: ${elementName} · Katman: ${layerLabel}`}
+                style={{ backgroundColor: ELEMENT_DOT_COLOR[snapshot.dominantElement] }}
+                className="inline-block h-2 w-2 shrink-0 border border-black/60"
+              />
+              <span
                 data-testid="hud-biome"
-                className={`font-sans font-extrabold text-[#f8fafc] ${isTablet ? 'text-[11px]' : 'text-xs'}`}
+                className="font-sans text-[11px] font-bold tracking-wide text-[#f8fafc]"
               >
                 {biomeDef.name}
               </span>
-              <span
-                data-testid="hud-element"
-                className={`border px-1.5 py-0.5 text-[9.5px] font-bold tracking-wide ${ELEMENT_BADGE_STYLE[snapshot.dominantElement]}`}
-              >
-                {elementName}
+              <span data-testid="hud-layer" className="sr-only">
+                {layerLabel}
               </span>
             </div>
 
@@ -1069,57 +1091,44 @@ export function HUD({
             </span>
 
             <span
-              data-testid="hud-layer"
-              className="text-[11px] font-bold text-[#6ee7b7]"
-            >
-              {layerLabel}
-            </span>
-
-            <span className="text-[#4a6085]" aria-hidden="true">
-              ·
-            </span>
-
-            <span
               data-testid="hud-clock"
-              className={`text-[11px] font-bold ${
+              title={`${clockLabel} · ${phaseLabel} · Gün ${snapshot.gameTime.day}`}
+              className={`flex items-center gap-1 text-[10.5px] font-bold ${
                 snapshot.gameTime.isNight ? 'text-[#93c5fd]' : 'text-[#fde68a]'
               }`}
             >
-              {isTablet ? clockLabel : `${clockLabel} · ${phaseLabel}`}
+              <span aria-hidden="true">{snapshot.gameTime.isNight ? '🌙' : '☀'}</span>
+              <span>{clockLabel}</span>
             </span>
 
             {(snapshot.worldLayer === 'surface' || snapshot.worldLayer === 'sky') && (
               <span
                 data-testid="hud-weather-badge"
                 title={`Hava Durumu: ${WEATHER_METADATA[snapshot.effectiveWeather].label}`}
-                style={{
-                  borderColor: WEATHER_METADATA[snapshot.effectiveWeather].accentHex,
-                  color: WEATHER_METADATA[snapshot.effectiveWeather].accentHex,
-                }}
-                className="border bg-[#0b1322]/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide"
+                style={{ color: WEATHER_METADATA[snapshot.effectiveWeather].accentHex }}
+                className="text-xs leading-none"
               >
                 {WEATHER_METADATA[snapshot.effectiveWeather].icon}
-                {!isTablet && ` ${WEATHER_METADATA[snapshot.effectiveWeather].label}`}
               </span>
             )}
 
-            {!isTablet && snapshot.biomeEnvironmentBadge && (
+            {snapshot.biomeEnvironmentBadge && (
               <span
                 data-testid="hud-biome-env-badge"
-                title={snapshot.biomeEnvironmentBadge.detail}
+                title={`${snapshot.biomeEnvironmentBadge.label}: ${snapshot.biomeEnvironmentBadge.detail}`}
                 style={{
                   borderColor: snapshot.biomeEnvironmentBadge.accentHex,
                   color: snapshot.biomeEnvironmentBadge.accentHex,
                 }}
-                className="max-w-44 truncate border bg-[#0b1322]/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wide"
+                className="inline-flex h-4 w-4 items-center justify-center border bg-[#0b1322]/90 text-[10px] leading-none"
               >
-                {snapshot.biomeEnvironmentBadge.icon} {snapshot.biomeEnvironmentBadge.label}
+                {snapshot.biomeEnvironmentBadge.icon}
               </span>
             )}
           </div>
         )}
 
-        {/* TOP-RIGHT SLEEK MENU BAR */}
+        {/* TOP-RIGHT SLEEK ICON-ONLY MENU BAR */}
         <div
           className="relative flex items-center gap-1"
           style={
@@ -1132,16 +1141,16 @@ export function HUD({
           {isCompactViewport && (
             <div
               data-testid="hud-coords"
-              className="rpg-panel-hud flex h-9 items-center gap-1.5 whitespace-nowrap px-2 font-mono text-[10.5px] tabular-nums text-[#e7eef8]"
+              title={`${biomeDef.name} · ${elementName} · ${layerLabel} · ${clockLabel}`}
+              className="pointer-events-auto flex h-7 items-center gap-1.5 whitespace-nowrap border border-[#2b3f63]/80 bg-[#0b1220]/76 px-2 font-mono text-[10px] tabular-nums text-[#e7eef8]"
             >
-              <span data-testid="hud-biome" className="hidden font-sans font-bold md:inline">
-                {biomeDef.name}
-              </span>
               <span
                 data-testid="hud-element"
-                className={`border px-1 py-0.5 text-[9px] font-bold ${ELEMENT_BADGE_STYLE[snapshot.dominantElement]}`}
-              >
-                {elementName}
+                style={{ backgroundColor: ELEMENT_DOT_COLOR[snapshot.dominantElement] }}
+                className="inline-block h-1.5 w-1.5 shrink-0"
+              />
+              <span data-testid="hud-biome" className="hidden font-sans font-bold md:inline">
+                {biomeDef.name}
               </span>
               <span
                 data-testid="hud-clock"
@@ -1149,16 +1158,14 @@ export function HUD({
                   snapshot.gameTime.isNight ? 'text-[#93c5fd]' : 'text-[#fde68a]'
                 }`}
               >
-                {clockLabel}
+                {snapshot.gameTime.isNight ? '🌙' : '☀'} {clockLabel}
               </span>
               {(snapshot.worldLayer === 'surface' || snapshot.worldLayer === 'sky') && (
                 <span
                   data-testid="hud-weather-badge"
-                  style={{
-                    borderColor: WEATHER_METADATA[snapshot.effectiveWeather].accentHex,
-                    color: WEATHER_METADATA[snapshot.effectiveWeather].accentHex,
-                  }}
-                  className="border bg-[#0b1322]/90 px-1 py-0.5 text-[9.5px] font-bold"
+                  title={WEATHER_METADATA[snapshot.effectiveWeather].label}
+                  style={{ color: WEATHER_METADATA[snapshot.effectiveWeather].accentHex }}
+                  className="text-[11px] leading-none"
                 >
                   {WEATHER_METADATA[snapshot.effectiveWeather].icon}
                 </span>
@@ -1177,17 +1184,15 @@ export function HUD({
                 event.currentTarget.blur();
                 setMobileMenuOpen((prev) => !prev);
               }}
-              className={`rpg-btn pointer-events-auto relative flex cursor-pointer items-center justify-center gap-1.5 px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
-                isTablet ? 'h-8' : 'h-9'
-              } ${
+              className={`pointer-events-auto relative flex h-7 cursor-pointer items-center justify-center gap-1 border px-2 font-mono text-[10px] font-bold tracking-wider whitespace-nowrap transition-colors ${
                 mobileMenuOpen
                   ? 'border-[#f2b749] bg-[#1f6b62] text-[#f8fafc]'
-                  : 'text-[#fde68a] hover:border-[#f2b749]'
+                  : 'border-[#2b3f63]/85 bg-[#0b1220]/78 text-[#fde68a] hover:border-[#f2b749]'
               }`}
             >
-              <span>☰ Menü</span>
+              <span>☰</span>
               {quests.readyToClaimCount > 0 && (
-                <span className="bg-[#10b981] px-1 text-[9px] font-extrabold text-[#052e16]">
+                <span className="bg-[#10b981] px-1 text-[8.5px] font-extrabold text-[#052e16]">
                   {quests.readyToClaimCount}
                 </span>
               )}
@@ -1197,7 +1202,7 @@ export function HUD({
           {snapshot.state === 'PLAYING' && !useCompactTopMenu && (
             <nav
               aria-label="Oyun Kısayol Çubuğu"
-              className="rpg-panel-hud pointer-events-auto flex h-9 items-center gap-0.5 px-1"
+              className="pointer-events-auto flex h-7 items-center gap-0.5 border border-[#2b3f63]/80 bg-[#0b1220]/76 px-0.5 shadow-[0_2px_0_rgba(5,9,18,0.55)]"
             >
               <button
                 type="button"
@@ -1207,14 +1212,16 @@ export function HUD({
                 aria-label="Envanter ve Ekipman Panelini Aç veya Kapat"
                 title="Envanter & Ekipman (I)"
                 onClick={onToggleInventory}
-                className={`flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   isInventoryOpen
                     ? 'border-[#f2b749] bg-[#3b290c] text-[#fef08a]'
                     : 'border-transparent text-[#e2ecf9] hover:border-[#4b6a9c] hover:bg-[#172642]'
                 }`}
               >
                 <span aria-hidden="true">🎒</span>
-                <span>I</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  I
+                </span>
               </button>
 
               <button
@@ -1225,14 +1232,16 @@ export function HUD({
                 aria-label="Üretim ve Tarifler Panelini Aç veya Kapat"
                 title="Üretim & Tarifler (C)"
                 onClick={onToggleCrafting}
-                className={`flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   isCraftingOpen
                     ? 'border-[#4ade80] bg-[#10382d] text-[#a7f3d0]'
                     : 'border-transparent text-[#a7f3d0] hover:border-[#4ade80]/70 hover:bg-[#142d2b]'
                 }`}
               >
                 <span aria-hidden="true">⚒</span>
-                <span>C</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  C
+                </span>
               </button>
 
               <button
@@ -1243,14 +1252,16 @@ export function HUD({
                 aria-label="Büyü Kitabı ve Element Kombo Rehberini Aç veya Kapat"
                 title="Büyü Kitabı (B)"
                 onClick={onToggleSpellbook}
-                className={`flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   isSpellbookOpen
                     ? 'border-[#38bdf8] bg-[#0e3a5c] text-[#e0f2fe]'
                     : 'border-transparent text-[#7dd3fc] hover:border-[#38bdf8]/70 hover:bg-[#102944]'
                 }`}
               >
                 <span aria-hidden="true">📖</span>
-                <span>B</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  B
+                </span>
               </button>
 
               <button
@@ -1261,14 +1272,16 @@ export function HUD({
                 aria-label="Dünya Haritası ve Keşif Günlüğünü Aç veya Kapat"
                 title="Dünya Haritası (M)"
                 onClick={onToggleMap}
-                className={`flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   isMapOpen
                     ? 'border-[#38bdf8] bg-[#0e3a5c] text-[#e0f2fe]'
                     : 'border-transparent text-[#93c5fd] hover:border-[#60a5fa]/70 hover:bg-[#142646]'
                 }`}
               >
                 <span aria-hidden="true">🗺</span>
-                <span>M</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  M
+                </span>
               </button>
 
               <button
@@ -1279,7 +1292,7 @@ export function HUD({
                 aria-label="Görev Günlüğünü Aç veya Kapat"
                 title="Görev Günlüğü (J)"
                 onClick={onToggleQuest}
-                className={`relative flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   isQuestOpen
                     ? 'border-[#c084fc] bg-[#2f164f] text-[#f3e8ff]'
                     : quests.readyToClaimCount > 0
@@ -1288,9 +1301,11 @@ export function HUD({
                 }`}
               >
                 <span aria-hidden="true">📜</span>
-                <span>J</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  J
+                </span>
                 {quests.readyToClaimCount > 0 && (
-                  <span className="bg-[#10b981] px-1 text-[9px] font-extrabold text-[#052e16]">
+                  <span className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center bg-[#10b981] px-0.5 font-mono text-[8px] font-extrabold text-[#052e16]">
                     {quests.readyToClaimCount}
                   </span>
                 )}
@@ -1304,14 +1319,16 @@ export function HUD({
                 aria-label="Yerleşim ve NPC Panelini Aç veya Kapat"
                 title="Yerleşim & NPC (N)"
                 onClick={onToggleNpc}
-                className={`flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   isNpcOpen
                     ? 'border-[#f2b749] bg-[#3b290c] text-[#fef08a]'
                     : 'border-transparent text-[#fde68a] hover:border-[#f2b749]/70 hover:bg-[#2a2112]'
                 }`}
               >
                 <span aria-hidden="true">🏠</span>
-                <span>N</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  N
+                </span>
               </button>
 
               <button
@@ -1322,14 +1339,16 @@ export function HUD({
                 aria-label="Kadim Kodeks Merkezini Aç veya Kapat"
                 title="Kadim Kodeks (K)"
                 onClick={onToggleCollection}
-                className={`flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   isCollectionOpen
                     ? 'border-[#e879f9] bg-[#4a1d6a] text-[#fdf4ff]'
                     : 'border-transparent text-[#e879f9] hover:border-[#e879f9]/70 hover:bg-[#2b153c]'
                 }`}
               >
                 <span aria-hidden="true">✦</span>
-                <span>K</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  K
+                </span>
               </button>
 
               {onToggleAchievements && (
@@ -1341,22 +1360,17 @@ export function HUD({
                   aria-label="Başarımları Aç veya Kapat"
                   title={`Başarımlar (${snapshot.achievements.unlockedIds.length}/${TOTAL_ACHIEVEMENTS})`}
                   onClick={onToggleAchievements}
-                  className={`flex h-7 cursor-pointer items-center gap-1 border px-1.5 font-mono text-[10.5px] font-bold transition-colors ${
+                  className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                     isAchievementsOpen
                       ? 'border-[#f59e0b] bg-[#3b280b] text-[#fef08a]'
                       : 'border-transparent text-[#fde68a] hover:border-[#f59e0b]/70 hover:bg-[#2a1e0c]'
                   }`}
                 >
                   <span aria-hidden="true">🏆</span>
-                  {!isTablet && (
-                    <span className="hidden xl:inline">
-                      {snapshot.achievements.unlockedIds.length}/{TOTAL_ACHIEVEMENTS}
-                    </span>
-                  )}
                 </button>
               )}
 
-              <span className="mx-0.5 h-5 w-px bg-[#2b3f63]" aria-hidden="true" />
+              <span className="mx-0.5 h-4 w-px bg-[#2b3f63]/80" aria-hidden="true" />
 
               <button
                 type="button"
@@ -1366,13 +1380,16 @@ export function HUD({
                 aria-label="Kontroller ve Yardım"
                 title="Kontroller & Yardım (H)"
                 onClick={onToggleHelp}
-                className={`flex h-7 w-7 cursor-pointer items-center justify-center border font-mono text-xs font-extrabold transition-colors ${
+                className={`group relative flex h-6 w-6 cursor-pointer items-center justify-center border font-mono text-[11px] font-extrabold transition-colors ${
                   isHelpOpen
                     ? 'border-[#f2b749] bg-[#3b290c] text-[#fef08a]'
                     : 'border-transparent text-[#fde68a] hover:border-[#f2b749]/70 hover:bg-[#1c2842]'
                 }`}
               >
-                ?
+                <span>?</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[7px] leading-none font-bold opacity-55 group-hover:opacity-95">
+                  H
+                </span>
               </button>
 
               {onOpenSettings && (
@@ -1386,7 +1403,7 @@ export function HUD({
                     e.currentTarget.blur();
                     onOpenSettings();
                   }}
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center border border-transparent text-xs text-[#cbd8eb] transition-colors hover:border-[#60a5fa]/70 hover:bg-[#172642] hover:text-white"
+                  className="flex h-6 w-6 cursor-pointer items-center justify-center border border-transparent text-xs text-[#cbd8eb] transition-colors hover:border-[#60a5fa]/70 hover:bg-[#172642] hover:text-white"
                 >
                   ⚙
                 </button>
@@ -1394,30 +1411,111 @@ export function HUD({
             </nav>
           )}
 
-          {devToolsEnabled && (
+          {/* Consolidated Developer / Playtest Trigger */}
+          {devToolsEnabled && playtestPluginEnabled && onTogglePlaytest ? (
+            <div className="relative">
+              <button
+                type="button"
+                tabIndex={-1}
+                data-testid="hud-dev-menu-btn"
+                aria-expanded={devMenuOpen}
+                aria-label="Geliştirici Araçları Menüsü"
+                title={`Geliştirici Araçları · DevTools (${devLabel}) & Playtest`}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  setDevMenuOpen((prev) => !prev);
+                }}
+                className={`pointer-events-auto relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border text-xs transition-colors ${
+                  devMenuOpen || isDevToolsOpen || isPlaytestOpen
+                    ? 'border-[#f2b749] bg-[#1f6b62] text-[#f8fafc]'
+                    : errorCount > 0
+                      ? 'border-[#d97706] bg-[#2a1c08]/85 text-[#fbbf24]'
+                      : 'border-[#2b3f63]/80 bg-[#0b1220]/76 text-[#cbd8eb] hover:border-[#f2b749] hover:text-white'
+                }`}
+              >
+                <span aria-hidden="true">🛠</span>
+                {(errorCount > 0 || snapshot.playtest?.autoBotEnabled) && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute -top-0.5 -right-0.5 h-2 w-2 border border-[#0b1220] ${
+                      errorCount > 0 ? 'bg-[#f59e0b]' : 'bg-[#4ade80]'
+                    }`}
+                  />
+                )}
+              </button>
+              {devMenuOpen && (
+                <div
+                  data-testid="hud-dev-menu-popover"
+                  className="pointer-events-auto absolute top-8 right-0 z-30 flex w-36 flex-col gap-1 border border-[#3c5278] bg-[#0d1628]/96 p-1.5 shadow-[0_6px_0_rgba(5,9,18,0.85)]"
+                >
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    data-testid="devtools-toggle-btn"
+                    aria-expanded={isDevToolsOpen}
+                    onClick={(event) => {
+                      setDevMenuOpen(false);
+                      onToggleDevTools(event);
+                    }}
+                    className={`flex w-full cursor-pointer items-center justify-between border px-2 py-1 font-mono text-[10px] font-bold transition-colors ${
+                      isDevToolsOpen
+                        ? 'border-[#f2b749] bg-[#1f6b62] text-[#f8fafc]'
+                        : 'border-[#2b3f63] bg-[#131f36] text-[#e7eef8] hover:border-[#f2b749]'
+                    }`}
+                  >
+                    <span>🛠 DevTools</span>
+                    <span className="text-[9px] text-[#9fb2cf]">
+                      {errorCount > 0 ? `!${errorCount}` : devLabel}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    data-testid="playtest-toggle-btn"
+                    aria-expanded={isPlaytestOpen}
+                    onClick={(event) => {
+                      setDevMenuOpen(false);
+                      onTogglePlaytest(event);
+                    }}
+                    className={`flex w-full cursor-pointer items-center justify-between border px-2 py-1 font-mono text-[10px] font-bold transition-colors ${
+                      isPlaytestOpen
+                        ? 'border-[#4ade80] bg-[#143322] text-[#bbf7d0]'
+                        : 'border-[#2b3f63] bg-[#131f36] text-[#a7f3d0] hover:border-[#4ade80]'
+                    }`}
+                  >
+                    <span>🧪 Playtest</span>
+                    {snapshot.playtest?.autoBotEnabled && (
+                      <span className="h-1.5 w-1.5 bg-[#4ade80]" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : devToolsEnabled ? (
             <button
               type="button"
               tabIndex={-1}
               data-testid="devtools-toggle-btn"
               aria-expanded={isDevToolsOpen}
               aria-label="DevTools Panelini Aç veya Kapat"
-              title={`DevTools (${devLabel})`}
+              title={errorCount > 0 ? `DevTools (${devLabel}) · ${errorCount} Hata` : `DevTools (${devLabel})`}
               onClick={onToggleDevTools}
-              className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
-                isTablet ? 'h-8' : 'h-9'
-              } ${
+              className={`pointer-events-auto relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border text-xs transition-colors ${
                 isDevToolsOpen
                   ? 'border-[#f2b749] bg-[#1f6b62] text-[#f8fafc]'
                   : errorCount > 0
-                    ? 'border-[#d97706] text-[#fbbf24]'
-                    : 'text-[#e7eef8]'
+                    ? 'border-[#d97706] bg-[#2a1c08]/85 text-[#fbbf24]'
+                    : 'border-[#2b3f63]/80 bg-[#0b1220]/76 text-[#e7eef8] hover:border-[#f2b749]'
               }`}
             >
-              {errorCount > 0 ? `DEV (${errorCount})` : 'DEV'}
+              <span aria-hidden="true">🛠</span>
+              {errorCount > 0 && (
+                <span className="pointer-events-none absolute -top-1 -right-1 bg-[#f59e0b] px-1 font-mono text-[8px] font-extrabold text-[#1c1002]">
+                  {errorCount}
+                </span>
+              )}
             </button>
-          )}
-
-          {playtestPluginEnabled && onTogglePlaytest && (
+          ) : playtestPluginEnabled && onTogglePlaytest ? (
             <button
               type="button"
               tabIndex={-1}
@@ -1426,23 +1524,20 @@ export function HUD({
               aria-label="Playtest & Oto-Test Eklentisini Aç veya Kapat"
               title="Playtest & Oto-Test Çekmecesi"
               onClick={onTogglePlaytest}
-              className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center gap-1 px-2 font-mono text-[10.5px] font-bold tracking-wider whitespace-nowrap ${
-                isTablet ? 'h-8' : 'h-9'
-              } ${
+              className={`pointer-events-auto relative flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border text-xs transition-colors ${
                 isPlaytestOpen
                   ? 'border-[#4ade80] bg-[#143322] text-[#bbf7d0]'
                   : snapshot.playtest?.autoBotEnabled
                     ? 'border-[#22c55e] bg-[#0f291c] text-[#86efac]'
-                    : 'border-[#2f6f58] text-[#a7f3d0] hover:border-[#4ade80]'
+                    : 'border-[#2b3f63]/80 bg-[#0b1220]/76 text-[#a7f3d0] hover:border-[#4ade80]'
               }`}
             >
-              <span>🧪</span>
-              <span>{useCompactTopMenu ? 'PT' : 'Playtest'}</span>
+              <span aria-hidden="true">🧪</span>
               {snapshot.playtest?.autoBotEnabled && (
-                <span className="inline-block h-1.5 w-1.5 bg-[#4ade80]" aria-hidden="true" />
+                <span className="pointer-events-none absolute -top-0.5 -right-0.5 h-2 w-2 bg-[#4ade80]" aria-hidden="true" />
               )}
             </button>
-          )}
+          ) : null}
 
           <button
             type="button"
@@ -1452,12 +1547,10 @@ export function HUD({
             aria-label={muted ? 'Sesi Aç' : 'Sesi Kapat'}
             title={muted ? 'Sesi Aç' : 'Sesi Kapat'}
             onClick={onToggleMute}
-            className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center font-mono text-xs ${
-              isTablet ? 'h-8 w-8' : 'h-9 w-8'
-            } ${
+            className={`pointer-events-auto flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border text-xs transition-colors ${
               muted
-                ? 'border-[#ef4444] bg-[#2f1016]/95 text-[#fca5a5]'
-                : 'text-[#bae6fd]'
+                ? 'border-[#ef4444]/85 bg-[#2f1016]/85 text-[#fca5a5]'
+                : 'border-[#2b3f63]/80 bg-[#0b1220]/76 text-[#bae6fd] hover:border-[#60a5fa]'
             }`}
           >
             {muted ? '🔇' : '🔊'}
@@ -1469,9 +1562,7 @@ export function HUD({
             aria-label="Duraklat"
             title={`Duraklat (${pauseLabel})`}
             onClick={onTogglePause}
-            className={`rpg-btn pointer-events-auto flex shrink-0 cursor-pointer items-center justify-center text-[#e7eef8] hover:border-[#f2b749] hover:text-[#f2b749] ${
-              isTablet ? 'h-8 w-8' : 'h-9 w-9'
-            }`}
+            className="pointer-events-auto flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center border border-[#2b3f63]/80 bg-[#0b1220]/76 text-[#e7eef8] transition-colors hover:border-[#f2b749] hover:text-[#f2b749]"
           >
             <PauseIcon />
           </button>
@@ -2424,11 +2515,18 @@ export function HUD({
               </nav>
             )}
 
-            {/* Active Slot Name & Rarity Label */}
+            {/* Borderless Floating Active Item Name (Rarity-Colored, Auto-Dims after selection) */}
             <div
               data-testid="hud-active-item"
-              className={`flex items-center gap-2 border border-[#2b3c59]/90 bg-[#0d1526]/90 font-semibold tracking-wide text-[#f4f7fb] shadow-[0_2px_0_rgba(6,10,18,0.75)] ${
-                isCompactViewport ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'
+              data-dimmed={itemLabelDimmed ? 'true' : 'false'}
+              className={`pointer-events-auto flex items-center gap-1.5 font-semibold tracking-wide transition-opacity duration-500 [text-shadow:0_1px_2px_rgba(0,0,0,0.98),0_0_6px_rgba(0,0,0,0.85)] ${
+                isCompactViewport ? 'text-[11px]' : 'text-xs'
+              } ${
+                activeSlot && activeItemDef
+                  ? itemLabelDimmed
+                    ? 'opacity-55 hover:opacity-100'
+                    : 'opacity-100'
+                  : 'opacity-35'
               }`}
             >
               {activeSlot && activeItemDef ? (
@@ -2444,45 +2542,45 @@ export function HUD({
                       💎{normalizeSocketedGems(activeSlot.socketedGems)?.length ?? 0}
                     </span>
                   )}
-                  {activeSlot.rarity !== 'common' && (
-                    <span
-                      className="font-mono text-[10px] font-bold uppercase tracking-wider"
-                      style={{ color: activeRarityColor }}
-                    >
-                      · {getRarityLabel(activeSlot.rarity)}
-                    </span>
-                  )}
                   {activeSlot.count > 1 && (
-                    <span className="font-mono text-[11px] tabular-nums text-[#9fb2cf]">
+                    <span className="font-mono text-[10.5px] tabular-nums text-[#cbd5e1]">
                       ×{activeSlot.count}
                     </span>
                   )}
                 </>
               ) : (
-                <span className="text-[#8da3c4]">Boş Yuva</span>
+                <span className="text-[10.5px] text-[#94a3b8]">Boş Yuva</span>
               )}
             </div>
 
+            {/* Compact Icon + Status Light Smart Cursor Toggle */}
             {!(isTouchMode && isCompactViewport) && (
               <button
                 type="button"
                 tabIndex={-1}
                 data-testid="hud-smart-cursor-toggle"
                 aria-pressed={snapshot.smartCursorEnabled}
-                title="Akıllı Kazma (Serbest Kazma) aç/kapat (Kısayol: Ctrl)"
+                aria-label={`Akıllı Kazma: ${snapshot.smartCursorEnabled ? 'Açık' : 'Kapalı'}`}
+                title={`Akıllı Kazma: ${snapshot.smartCursorEnabled ? 'Açık' : 'Kapalı'} (Ctrl)`}
                 onClick={(event) => {
                   event.currentTarget.blur();
                   eventBus.emit('UI_COMMAND', { type: 'SMART_CURSOR_TOGGLE' });
                 }}
-                className={`pointer-events-auto cursor-pointer border font-mono font-bold tracking-wide whitespace-nowrap shadow-[0_2px_0_rgba(6,10,18,0.75)] transition-colors ${
-                  isCompactViewport ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
-                } ${
+                className={`pointer-events-auto relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   snapshot.smartCursorEnabled
-                    ? 'border-[#facc15] bg-[#3b2c06]/95 text-[#fef08a]'
-                    : 'border-[#334666] bg-[#0d1526]/92 text-[#9fb2cf] hover:border-[#facc15] hover:text-[#fef08a]'
+                    ? 'border-[#facc15]/85 bg-[#2d2207]/85 text-[#fef08a] shadow-[0_0_6px_rgba(250,204,21,0.3)]'
+                    : 'border-[#2b3f63]/80 bg-[#0b1220]/75 text-[#8da3c4] hover:border-[#facc15]/70 hover:text-[#fef08a]'
                 }`}
               >
-                🎯 Akıllı Kazma: {snapshot.smartCursorEnabled ? 'Açık' : 'Kapalı'}
+                <span aria-hidden="true">🎯</span>
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full border border-[#0b1220] ${
+                    snapshot.smartCursorEnabled
+                      ? 'bg-[#4ade80] shadow-[0_0_5px_rgba(74,222,128,0.9)]'
+                      : 'bg-[#64748b]'
+                  }`}
+                />
               </button>
             )}
 
@@ -2493,21 +2591,21 @@ export function HUD({
                 data-testid="hud-mount-badge"
                 data-mount-id={snapshot.companion.mountItemId}
                 data-mounted={snapshot.companion.isMounted ? 'true' : 'false'}
-                title="Bineği çağır veya in (Kısayol: V)"
+                title={`${snapshot.companion.mountName ?? 'Binek'}: ${snapshot.companion.isMounted ? 'Aktif' : 'Hazır'} (V)`}
                 onClick={(event) => {
                   event.currentTarget.blur();
                   eventBus.emit('UI_COMMAND', { type: 'MOUNT_TOGGLE' });
                 }}
-                className={`pointer-events-auto cursor-pointer border font-mono font-bold tracking-wide whitespace-nowrap shadow-[0_2px_0_rgba(6,10,18,0.75)] transition-colors ${
-                  isCompactViewport ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
-                } ${
+                className={`pointer-events-auto relative flex h-6 w-6 cursor-pointer items-center justify-center border text-xs transition-colors ${
                   snapshot.companion.isMounted
-                    ? 'border-[#f59e0b] bg-[#3b2507]/95 text-[#fef08a]'
-                    : 'border-[#334666] bg-[#0d1526]/92 text-[#cbd8eb] hover:border-[#f59e0b] hover:text-[#fef08a]'
+                    ? 'border-[#f59e0b]/90 bg-[#332007]/88 text-[#fef08a]'
+                    : 'border-[#2b3f63]/80 bg-[#0b1220]/75 text-[#cbd8eb] hover:border-[#f59e0b]'
                 }`}
               >
-                [V] 🐎 {snapshot.companion.mountName ?? 'Binek'}:{' '}
-                {snapshot.companion.isMounted ? 'Aktif' : 'Hazır'}
+                <span aria-hidden="true">🐎</span>
+                <span className="pointer-events-none absolute right-0.5 bottom-0 font-mono text-[6.5px] leading-none font-bold opacity-65">
+                  V
+                </span>
               </button>
             )}
 
@@ -2517,9 +2615,9 @@ export function HUD({
                 data-pet-id={snapshot.companion.petItemId}
                 data-light-radius={snapshot.companion.petLightRadiusTiles}
                 title={`Aktif Yoldaş: ${snapshot.companion.petName ?? 'Yoldaş'} (Işık Yarıçapı: ${snapshot.companion.petLightRadiusTiles} karo)`}
-                className="flex items-center gap-1 border border-[#10b981]/75 bg-[#092420]/92 px-2 py-1 font-mono text-[10.5px] font-bold whitespace-nowrap text-[#a7f3d0] shadow-[0_2px_0_rgba(6,10,18,0.75)]"
+                className="pointer-events-auto flex h-6 items-center gap-0.5 border border-[#10b981]/65 bg-[#09201c]/78 px-1.5 font-mono text-[9.5px] font-bold text-[#a7f3d0]"
               >
-                <span>🐾 {snapshot.companion.petName}</span>
+                <span aria-hidden="true">🐾</span>
                 <span className="text-[#fde047]">☀{snapshot.companion.petLightRadiusTiles}</span>
               </div>
             )}
@@ -2541,20 +2639,19 @@ export function HUD({
                   tabIndex={-1}
                   data-testid="hud-wire-view-toggle"
                   aria-pressed={snapshot.wireViewEnabled}
-                  title="Kablo katmanı görünümünü aç/kapat"
+                  title={`Kablo Katmanı: ${snapshot.wireViewEnabled ? 'Açık' : holdingWireTool ? 'Oto' : 'Kapalı'} (${snapshot.wiredTileCount} kablo)`}
                   onClick={(event) => {
                     event.currentTarget.blur();
                     eventBus.emit('UI_COMMAND', { type: 'WIRE_VIEW_TOGGLE' });
                   }}
-                  className={`pointer-events-auto cursor-pointer border font-mono font-bold tracking-wide whitespace-nowrap shadow-[0_2px_0_rgba(6,10,18,0.75)] transition-colors ${
-                    isCompactViewport ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
-                  } ${
+                  className={`pointer-events-auto flex h-6 cursor-pointer items-center gap-0.5 border px-1.5 font-mono text-[9.5px] font-bold transition-colors ${
                     snapshot.wireViewEnabled || holdingWireTool
-                      ? 'border-[#fb923c] bg-[#3b1c08]/95 text-[#fed7aa]'
-                      : 'border-[#334666] bg-[#0d1526]/92 text-[#9fb2cf] hover:border-[#fb923c] hover:text-[#fed7aa]'
+                      ? 'border-[#fb923c]/85 bg-[#331807]/88 text-[#fed7aa]'
+                      : 'border-[#2b3f63]/80 bg-[#0b1220]/75 text-[#9fb2cf] hover:border-[#fb923c]'
                   }`}
                 >
-                  ⚡ Kablo:{snapshot.wireViewEnabled ? 'Açık' : holdingWireTool ? 'Oto' : 'Kapalı'} ({snapshot.wiredTileCount})
+                  <span>⚡</span>
+                  <span className="tabular-nums">{snapshot.wiredTileCount}</span>
                 </button>
               );
             })()}
@@ -2684,7 +2781,10 @@ export function HUD({
                       width={32}
                       height={32}
                       draggable={false}
-                      className={`pointer-events-none [image-rendering:pixelated] ${
+                      onError={(e) =>
+                        assetRegistry.handleIconImgError(itemDef.iconKey, e.currentTarget)
+                      }
+                      className={`pointer-events-none object-contain [image-rendering:pixelated] ${
                         isCompactViewport ? 'h-5 w-5' : 'h-7 w-7'
                       }`}
                     />
@@ -2706,9 +2806,12 @@ export function HUD({
             })}
           </nav>
 
-          {/* Compact Control Hint (Desktop only) */}
-          {!isTouchMode && !isPhone && !isTablet && !isCompactViewport && (
-            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border border-[#2b3c59]/80 bg-[#0e1729]/82 px-3 py-0.5 text-[11px] font-medium tracking-wide text-[#c5d4ea] shadow-[0_2px_0_rgba(6,10,18,0.6)]">
+          {/* Optional Bottom Keyboard Shortcut Strip (OFF by default in v4.7.7; opt-in via Settings) */}
+          {showBottomShortcutBar && !isTouchMode && !isPhone && !isTablet && !isCompactViewport && (
+            <div
+              data-testid="hud-bottom-shortcut-bar"
+              className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 border border-[#2b3c59]/75 bg-[#0b1220]/78 px-2.5 py-0.5 text-[10.5px] font-medium tracking-wide text-[#c5d4ea]"
+            >
               <span>
                 {leftLabel}/{rightLabel} Hareket · {jumpLabel} Zıpla · V Binek · Shift Atılma · {spellKeyLabels.join('/')} Büyü · B Büyü Kitabı · J Görev · N Yerleşim · M Harita · K Koleksiyon · I Env · C Üretim · H Yardım · {activeItemDef?.magicRole === 'catalyst' ? 'Sol Tık Kıvılcım · Q/E/R/F Katalizör' : activeItemDef?.magicRole === 'grimoire' ? 'Sol Tık Kitap Büyüsü' : combat.activeWeaponType === 'yoyo' ? 'Sol Tık Basılı Tut: Yoyo' : combat.activeWeaponType === 'summon' ? 'Sol Tık Çağır · Sağ Tık Geri Çağır' : combat.activeWeaponType === 'boomerang' ? 'Sol Tık Bumerang Fırlat' : `Sol/Sağ Tık ${combat.activeWeaponType ? 'Saldırı / Özel' : activeItemDef?.toolRole === 'fishing_rod' ? 'Çek / Olta At' : activeItemDef?.category === 'consumable' ? 'Kır / Kullan' : 'Kır / Koy'}`} · {pauseLabel} Duraklat{devToolsEnabled ? ` · ${devLabel} DevTools` : ''}
               </span>

@@ -59,7 +59,10 @@ export function StoryVictoryModal({
                 width={32}
                 height={32}
                 draggable={false}
-                className="h-8 w-8 [image-rendering:pixelated]"
+                onError={(e) =>
+                  assetRegistry.handleIconImgError('item_balance_core', e.currentTarget)
+                }
+                className="h-8 w-8 object-contain [image-rendering:pixelated]"
               />
             ) : (
               <span className="text-lg font-black text-[#fde047]">✦</span>

@@ -65,18 +65,20 @@
 }
 
 .rpg-panel {
-  background: linear-gradient(180deg, rgba(19, 30, 52, 0.98) 0%, rgba(11, 18, 34, 0.98) 100%);
-  border: 2px solid #3c547c;
+  background: linear-gradient(180deg, rgba(18, 28, 49, 0.98) 0%, rgba(10, 16, 31, 0.99) 100%);
+  border: 1px solid rgba(242, 183, 73, 0.36);
+  border-radius: 10px;
   box-shadow:
-    inset 0 1px 0 rgba(196, 222, 255, 0.16),
-    inset 0 -2px 0 rgba(4, 8, 16, 0.75),
-    0 8px 0 rgba(4, 7, 15, 0.86),
-    0 14px 28px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(254, 240, 138, 0.14),
+    inset 0 -1px 0 rgba(4, 8, 16, 0.8),
+    0 0 0 1px rgba(45, 66, 102, 0.65),
+    0 18px 36px rgba(0, 0, 0, 0.62);
 }
 
 .rpg-panel-hud {
   background: linear-gradient(180deg, rgba(17, 27, 48, 0.94) 0%, rgba(10, 16, 30, 0.94) 100%);
-  border: 2px solid #354c73;
+  border: 1.5px solid #354c73;
+  border-radius: 8px;
   box-shadow:
     inset 0 1px 0 rgba(196, 222, 255, 0.14),
     inset 0 -1px 0 rgba(4, 8, 16, 0.72),
@@ -84,22 +86,23 @@
 }
 
 .rpg-subpanel {
-  background: linear-gradient(180deg, rgba(13, 21, 38, 0.96) 0%, rgba(9, 15, 28, 0.96) 100%);
-  border: 1px solid #293c5d;
+  background: linear-gradient(180deg, rgba(14, 23, 41, 0.96) 0%, rgba(9, 15, 29, 0.97) 100%);
+  border: 1px solid #2b4064;
+  border-radius: 8px;
   box-shadow:
     inset 0 1px 0 rgba(148, 184, 232, 0.08),
     inset 0 -1px 0 rgba(3, 6, 14, 0.65);
 }
 
 .rpg-header {
-  background: linear-gradient(180deg, #182746 0%, #111d36 100%);
-  border-bottom: 2px solid #2f456b;
-  box-shadow: inset 0 1px 0 rgba(214, 232, 255, 0.14);
+  background: linear-gradient(180deg, #172644 0%, #101b33 100%);
+  border-bottom: 1px solid rgba(242, 183, 73, 0.28);
+  box-shadow: inset 0 1px 0 rgba(214, 232, 255, 0.12);
 }
 
 .rpg-footer {
   background: linear-gradient(180deg, #0f192f 0%, #0b1324 100%);
-  border-top: 2px solid #283b5c;
+  border-top: 1px solid #283b5c;
   box-shadow: inset 0 1px 0 rgba(148, 184, 232, 0.08);
 }
 
@@ -115,7 +118,8 @@
 
 .rpg-slot {
   background: linear-gradient(180deg, #0d1629 0%, #080e1c 100%);
-  border: 2px solid #2d4062;
+  border: 1.5px solid #304568;
+  border-radius: 6px;
   box-shadow:
     inset 0 2px 3px rgba(2, 5, 12, 0.85),
     inset 0 -1px 0 rgba(148, 184, 232, 0.09);
@@ -138,6 +142,7 @@
 .rpg-btn {
   background: linear-gradient(180deg, #1b2b4a 0%, #121e36 100%);
   border: 1px solid #3c547c;
+  border-radius: 6px;
   color: #e2eaf6;
   box-shadow:
     inset 0 1px 0 rgba(214, 232, 255, 0.14),
@@ -159,6 +164,7 @@
 .rpg-btn-gold {
   background: linear-gradient(180deg, #6b4b12 0%, #4b330b 100%);
   border: 1px solid #f2b749;
+  border-radius: 6px;
   color: #fef3c7;
   box-shadow:
     inset 0 1px 0 rgba(254, 243, 199, 0.28),
@@ -174,6 +180,7 @@
 .rpg-btn-emerald {
   background: linear-gradient(180deg, #1b6d54 0%, #124c3a 100%);
   border: 1px solid #34d399;
+  border-radius: 6px;
   color: #ecfdf5;
   box-shadow:
     inset 0 1px 0 rgba(167, 243, 208, 0.25),
@@ -188,16 +195,17 @@
 
 .rpg-tooltip {
   background: linear-gradient(180deg, rgba(14, 22, 40, 0.98) 0%, rgba(8, 13, 25, 0.99) 100%);
-  border: 2px solid #48638f;
+  border: 1.5px solid rgba(242, 183, 73, 0.45);
+  border-radius: 8px;
   box-shadow:
     inset 0 1px 0 rgba(203, 224, 255, 0.16),
-    0 6px 0 rgba(3, 6, 14, 0.88),
-    0 12px 24px rgba(0, 0, 0, 0.65);
+    0 10px 24px rgba(0, 0, 0, 0.68);
 }
 
 .rpg-bar-track {
   background: #070d19;
   border: 1px solid #293c5e;
+  border-radius: 4px;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
@@ -230,6 +238,31 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.rpg-scroll-x {
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #364f78 transparent;
+}
+
+.rpg-scroll-x::-webkit-scrollbar {
+  height: 5px;
+}
+
+.rpg-scroll-x::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rpg-scroll-x::-webkit-scrollbar-thumb {
+  background: #364f78;
+  border-radius: 4px;
+}
+
+.rpg-scroll-x::-webkit-scrollbar-thumb:hover {
+  background: #f2b749;
+}
+
 .rpg-scroll,
 .modal-scroll {
   scrollbar-width: thin;
@@ -250,6 +283,7 @@
 .rpg-scroll::-webkit-scrollbar-thumb,
 .modal-scroll::-webkit-scrollbar-thumb {
   background: #364f78;
+  border-radius: 4px;
   border: 1px solid #16233c;
 }
 

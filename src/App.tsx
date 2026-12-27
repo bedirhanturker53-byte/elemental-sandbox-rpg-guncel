@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react';
 import { soundEngine } from './audio/SoundEngine';
 import { ErrorLogger, type ErrorLogEntry } from './core/ErrorLogger';
 import {
@@ -35,12 +35,10 @@ import type {
 } from './data/types';
 import { COMBAT_VFX_POOL_CAPACITY } from './game/entities/combatVfxLogic';
 import { DROPPED_ITEM_POOL_CAPACITY } from './game/entities/droppedItemLogic';
-import { NPC_POOL_CAPACITY } from './game/entities/NPCPool';
 import { PARTICLE_POOL_CAPACITY } from './game/entities/particleLogic';
 import { PROJECTILE_POOL_CAPACITY } from './game/entities/projectileLogic';
-import { PhaserHost } from './game/PhaserHost';
 import { readJsonFile } from './storage/BackupManager';
-import { saveManager } from './storage/SaveManager';
+import { GAME_VERSION, saveManager } from './storage/SaveManager';
 import { DEFAULT_ACCESSORY_ABILITIES } from './systems/accessoryAbilityLogic';
 import { DEFAULT_ACHIEVEMENT_STATS } from './systems/achievementLogic';
 import { CharacterStatsSystem } from './systems/CharacterStatsSystem';
@@ -104,6 +102,12 @@ import { TouchControls } from './ui/TouchControls';
 import { TouchLayoutEditor } from './ui/TouchLayoutEditor';
 import { WorldMapModal } from './ui/WorldMapModal';
 
+const INITIAL_NPC_POOL_CAPACITY = 8;
+
+const LazyPhaserHost = lazy(() =>
+  import('./game/PhaserHost').then((mod) => ({ default: mod.PhaserHost }))
+);
+
 const INITIAL_SETTINGS: GameSettings = settingsManager.getSettings();
 
 const INITIAL_SNAPSHOT: UISnapshot = {
@@ -136,7 +140,7 @@ const INITIAL_SNAPSHOT: UISnapshot = {
   activeEnemies: 0,
   enemyPoolCapacity: ENEMY_POOL_CAPACITY,
   activeNpcs: 0,
-  npcPoolCapacity: NPC_POOL_CAPACITY,
+  npcPoolCapacity: INITIAL_NPC_POOL_CAPACITY,
   activeAnimals: 0,
   animalPoolCapacity: ANIMAL_POOL_CAPACITY,
   spawnMode: 'day',
@@ -198,7 +202,7 @@ const INITIAL_SNAPSHOT: UISnapshot = {
   wiredTileCount: 0,
   activeTimerCount: 0,
   wireViewEnabled: false,
-  smartCursorEnabled: false,
+  smartCursorEnabled: settingsManager.isSmartCursorEnabled(),
   accessoryAbilities: DEFAULT_ACCESSORY_ABILITIES,
   dungeonVersion: 4,
   worldGenVersion: 8,
@@ -410,9 +414,12 @@ export default function App() {
   const [errors, setErrors] = useState<readonly ErrorLogEntry[]>(() =>
     ErrorLogger.getEntries()
   );
-  const [worldResult, setWorldResult] = useState<WorldGenerationResult>(() =>
-    gameManager.ensureWorldInitialized()
-  );
+  const [worldResult, setWorldResult] = useState<WorldGenerationResult | null>(null);
+  const hasLoggedBootRenderRef = useRef<boolean>(false);
+  if (!hasLoggedBootRenderRef.current) {
+    hasLoggedBootRenderRef.current = true;
+    console.info('[boot] App first render', { state: snapshot.state });
+  }
   const [hotbar, setHotbar] = useState<HotbarSnapshot>(() =>
     new InventorySystem(true).getHotbarSnapshot()
   );
@@ -547,6 +554,7 @@ export default function App() {
   }, [activeInputMode, settings.touchActionMode]);
 
   useEffect(() => {
+    console.info('[boot] App mounted');
     soundEngine.attach();
     const uninstallErrors = ErrorLogger.installGlobalListeners();
     const offErrors = ErrorLogger.subscribe((nextEntries) => {
@@ -1205,7 +1213,9 @@ export default function App() {
 
   return (
     <main className="game-root relative h-full h-[100dvh] max-h-[100dvh] w-full touch-none overflow-hidden bg-[#10192b]">
-      <PhaserHost />
+      <Suspense fallback={null}>
+        <LazyPhaserHost />
+      </Suspense>
 
       <HUD
         snapshot={snapshot}
@@ -1263,6 +1273,7 @@ export default function App() {
         onToggleSpellbook={handleToggleSpellbook}
         onToggleMute={handleToggleMute}
         onToggleHelp={handleToggleHelp}
+        showBottomShortcutBar={settings.showBottomShortcutBar}
         onOpenSettings={() => {
           soundEngine.playSfx('ui_click', { fromUserGesture: true });
           setIsSettingsOpen(true);
@@ -1278,6 +1289,7 @@ export default function App() {
         viewportHeight={inputEnv.viewportHeight}
         touchActionMode={settings.touchActionMode}
         smartCursorEnabled={snapshot.smartCursorEnabled}
+        terrariaAimJoystickEnabled={settings.terrariaAimJoystick}
         combat={combat}
         hasGrapplingHook={
           inventory.hotbar.some((slot) => slot?.itemId === 'grappling_hook') ||
@@ -1455,7 +1467,7 @@ export default function App() {
           viewportWidth={inputEnv.viewportWidth}
           viewportHeight={inputEnv.viewportHeight}
           errors={errors}
-          worldResult={worldResult}
+          worldResult={worldResult ?? gameManager.ensureWorldInitialized()}
           determinismCheck={determinismCheck}
           saveFeedback={saveFeedback}
           onClose={() => setIsDevToolsOpen(false)}
@@ -1480,12 +1492,20 @@ export default function App() {
         >
           <div className="modal-scroll rpg-modal-panel max-h-[92dvh] w-full max-w-sm overflow-y-auto border-2 border-[#3c5278] bg-[#121c30] p-5 sm:p-6 shadow-[0_8px_0_rgba(6,10,18,0.75)]">
             <div className="flex items-center justify-between gap-2">
-              <h2
-                id="pause-modal-title"
-                className="text-lg font-bold tracking-wide text-[#f4f7fb]"
-              >
-                Duraklatıldı
-              </h2>
+              <div>
+                <h2
+                  id="pause-modal-title"
+                  className="text-lg font-bold tracking-wide text-[#f4f7fb]"
+                >
+                  Duraklatıldı
+                </h2>
+                <div
+                  data-testid="pause-version-label"
+                  className="font-mono text-[10px] tracking-wide text-[#7e95b8]"
+                >
+                  Elemental Sandbox RPG · v{GAME_VERSION}
+                </div>
+              </div>
               <span
                 data-testid="pause-difficulty-badge"
                 style={{
@@ -1497,8 +1517,8 @@ export default function App() {
                 {activeDifficultyProfile.name}
               </span>
             </div>
-            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums text-[#9fb2cf]">
-              <span className="truncate">
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-xs tabular-nums text-[#9fb2cf]">
+              <span data-testid="pause-world-name" className="truncate font-semibold text-[#dce6f5]">
                 {snapshot.worldName || 'Kadim Dünya'} · X {snapshot.playerX} · Y {snapshot.playerY}
               </span>
               <button

@@ -9,6 +9,14 @@ import {
   WORLD_TILE_KEYS,
   type ProceduralTextureKey,
 } from './ProceduralAtlas';
+import {
+  getItemIconOverrideEntry,
+  getItemIconOverrideUrl,
+} from '../game/art/ItemIconOverrideManifest';
+import {
+  getEnemySpriteOverrideEntry,
+  getEnemySpriteOverrideUrl,
+} from '../game/art/EnemySpriteOverrideManifest';
 import type { MinionTypeId, MountId, PetId } from '../data/types';
 import {
   ensureAnimalSculptedFrames,
@@ -856,6 +864,7 @@ const VALID_ASSET_KEYS = new Set<string>(ASSET_MANIFEST.map((entry) => entry.key
 
 export class AssetRegistry {
   private readonly fallbackKeys = new Set<AssetKey>();
+  private readonly failedItemIconKeys = new Set<string>();
 
   public getManifest(): readonly AssetDescriptor[] {
     return ASSET_MANIFEST;
@@ -899,7 +908,50 @@ export class AssetRegistry {
   }
 
   public getIconDataUrl(iconKey: string): string | null {
+    const itemOverrideUrl = getItemIconOverrideUrl(iconKey, this.failedItemIconKeys);
+    if (itemOverrideUrl) {
+      return itemOverrideUrl;
+    }
+    const enemyOverrideUrl = getEnemySpriteOverrideUrl(iconKey, this.failedItemIconKeys);
+    if (enemyOverrideUrl) {
+      return enemyOverrideUrl;
+    }
     return getProceduralIconDataUrl(iconKey);
+  }
+
+  public getProceduralIconFallbackUrl(iconKey: string): string | null {
+    return getProceduralIconDataUrl(iconKey);
+  }
+
+  public markIconOverrideFailed(iconKey: string): void {
+    const itemEntry = getItemIconOverrideEntry(iconKey);
+    if (itemEntry) {
+      this.failedItemIconKeys.add(itemEntry.iconKey);
+      this.failedItemIconKeys.add(itemEntry.itemId);
+      return;
+    }
+    const enemyEntry = getEnemySpriteOverrideEntry(iconKey);
+    if (enemyEntry) {
+      this.failedItemIconKeys.add(enemyEntry.spriteKey);
+      this.failedItemIconKeys.add(enemyEntry.enemyId);
+      this.failedItemIconKeys.add(enemyEntry.phaserTextureKey);
+      return;
+    }
+    this.failedItemIconKeys.add(iconKey);
+  }
+
+  public handleIconImgError(iconKey: string, img: HTMLImageElement): void {
+    this.markIconOverrideFailed(iconKey);
+    if (img.dataset.fallbackApplied === '1') {
+      return;
+    }
+    img.dataset.fallbackApplied = '1';
+    const fallbackUrl = this.getProceduralIconFallbackUrl(iconKey);
+    if (fallbackUrl) {
+      img.src = fallbackUrl;
+    } else {
+      img.style.visibility = 'hidden';
+    }
   }
 
   public ensureEntityFrame2(

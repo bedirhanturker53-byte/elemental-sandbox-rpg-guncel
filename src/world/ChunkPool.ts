@@ -19,13 +19,24 @@ import {
   computeLeafVariationIndex,
   getLeafFrameKey,
   getLeafVariantForBlockId,
+  getTreeBaseVariantAt,
   getTrunkBranchFrameKey,
   getTrunkVariantForBlockId,
   isLeafBlockId,
   isTreeTrunkBlockId,
   LEAF_TRUNK_JUNCTION_SHADOW_FRAME_KEY,
+  measureTreeHeightTiles,
   TRUNK_CANOPY_SHADOW_FRAME_KEY,
+  type LeafBiomeVariant,
 } from '../assets/treeVisualLogic';
+import {
+  computeTallDoorWorldScale,
+  computeTreeWorldScale,
+  getTreeOverrideKeyForVariant,
+  inspectStackedDoorAt,
+  TALL_DOOR_CLOSED_KEY,
+  TALL_DOOR_OPEN_KEY,
+} from '../game/art/TileOverrideManifest';
 import {
   BIT_BOTTOM,
   BIT_LEFT,
@@ -55,12 +66,12 @@ function buildLightTintLut(wallMultiplier: number): Uint32Array {
   const lut = new Uint32Array(LIGHT_LUT_STEPS + 1);
   for (let i = 0; i <= LIGHT_LUT_STEPS; i += 1) {
     const norm = i / LIGHT_LUT_STEPS;
-    // v2.5.1: Authentic Terraria cave darkness — lightLevel 0 renders near-pitch-black (~2.4% visibility)
-    // without artificial blue glow floor, rising smoothly toward vibrant daylight/torchlight at 8..15.
-    const brightness = (0.024 + 0.976 * Math.pow(norm, 1.38)) * wallMultiplier;
-    const r = Math.max(4, Math.min(255, Math.round(255 * brightness)));
-    const g = Math.max(5, Math.min(255, Math.round(255 * brightness)));
-    const b = Math.max(8, Math.min(255, Math.round(255 * Math.min(1, brightness + (1 - norm) * 0.008))));
+    // v5.1.0: Readable cave ambient floor (~24% base visibility) so underground walls, ores,
+    // and cave creatures stay legible instead of pitch-black, while torches/crystals still pop brightly.
+    const brightness = (0.24 + 0.76 * Math.pow(norm, 1.15)) * wallMultiplier;
+    const r = Math.max(36, Math.min(255, Math.round(255 * brightness)));
+    const g = Math.max(40, Math.min(255, Math.round(255 * brightness)));
+    const b = Math.max(48, Math.min(255, Math.round(255 * Math.min(1, brightness + (1 - norm) * 0.03))));
     lut[i] = (r << 16) | (g << 8) | b;
   }
   return lut;
@@ -125,10 +136,14 @@ export class ChunkPool {
   private destroyed = false;
   private displayStandReader: ((tx: number, ty: number) => DisplayStandData | undefined) | null = null;
   private turretEnabledReader: ((tx: number, ty: number) => boolean) | null = null;
+  /** Single off-display-list stamp reused for drawing biome tree PNGs straight into ChunkPool RenderTextures. */
+  private treeStamp: Phaser.GameObjects.Image | null = null;
 
   public constructor(scene: Phaser.Scene, _viewportWidth: number, _viewportHeight: number) {
     this.scene = scene;
     this.atlasKey = assetRegistry.ensureTexture(scene, ASSET_KEYS.WORLD_TILE_ATLAS);
+    this.treeStamp = scene.make.image({ key: ASSET_KEYS.TILE_DIRT, add: false });
+    this.treeStamp.setOrigin(0.5, 1.0);
 
     // Strictly fixed 30-RT pool invariant across all desktop & mobile viewports;
     // ultrawide/4K safety is guaranteed via computeMinSafeZoomForPool(w, h, 30).
@@ -363,6 +378,40 @@ export class ChunkPool {
     this.tracker.markChunkDirty(cx, cy);
   }
 
+  public invalidateAllAssignedChunks(camera?: Phaser.Cameras.Scene2D.Camera): void {
+    if (this.destroyed || !this.world) {
+      return;
+    }
+    for (const slot of this.tracker.getSlots()) {
+      if (slot.assigned) {
+        this.tracker.markChunkDirty(slot.cx, slot.cy);
+      }
+    }
+    if (camera) {
+      const view = getCameraWorldViewport(camera);
+      const focusCx = view.centerX / CHUNK_PIXEL_SIZE;
+      const focusCy = view.centerY / CHUNK_PIXEL_SIZE;
+      const visibleRange = computeVisibleChunkRange(
+        view.left,
+        view.top,
+        view.width,
+        view.height,
+        this.world.width,
+        this.world.height,
+        0,
+        CHUNK_SIZE,
+        TILE_SIZE
+      );
+      const visibleCount =
+        (visibleRange.maxCx - visibleRange.minCx + 1) *
+        (visibleRange.maxCy - visibleRange.minCy + 1);
+      const batch = this.tracker.popDirtyBatch(visibleCount, focusCx, focusCy);
+      for (const slot of batch) {
+        this.redrawSlot(slot);
+      }
+    }
+  }
+
   public markTileDirty(tileX: number, tileY: number): void {
     if (this.destroyed || !this.world) {
       return;
@@ -467,6 +516,10 @@ export class ChunkPool {
     }
     this.surfaces.length = 0;
     this.redrawSamples.length = 0;
+    if (this.treeStamp) {
+      this.treeStamp.destroy();
+      this.treeStamp = null;
+    }
   }
 
   private allocateSurfacesUpTo(targetCount: number): void {
@@ -475,6 +528,8 @@ export class ChunkPool {
       rt.setOrigin(0, 0);
       rt.setDepth(5);
       rt.setVisible(false);
+      // Phaser.Textures.FilterMode.NEAREST === 1 (crisp integer tiles with zero subpixel bleeding)
+      rt.texture?.setFilter(1 as Phaser.Textures.FilterMode);
       this.surfaces.push(rt);
     }
   }
@@ -573,6 +628,30 @@ export class ChunkPool {
     }
 
     // Pass 2: Foreground blocks + v1.2.0 4-bit auto-tiling edge/corner/inner-AO overlays + v2.2.0 partial liquid heights
+    // v5.1.2: Check which biome tree PNGs are loaded so Pass 2 skips blocky trunk/leaves for those biomes (automatic fallback if missing)
+    const hasForestTreePng = this.scene.textures.exists('tree_forest');
+    const hasAshTreePng = this.scene.textures.exists('tree_ash');
+    const hasPineTreePng = this.scene.textures.exists('tree_pine');
+    const hasPalmTreePng = this.scene.textures.exists('tree_palm');
+    const hasAnyTreePng = hasForestTreePng || hasAshTreePng || hasPineTreePng || hasPalmTreePng;
+    const hasTallClosedDoorPng = this.scene.textures.exists(TALL_DOOR_CLOSED_KEY);
+    const hasTallOpenDoorPng = this.scene.textures.exists(TALL_DOOR_OPEN_KEY);
+    const hasAnyTallDoorPng = hasTallClosedDoorPng || hasTallOpenDoorPng;
+    const isVariantTreePngReady = (variant: LeafBiomeVariant | null): boolean => {
+      switch (variant) {
+        case 'forest':
+          return hasForestTreePng;
+        case 'ash':
+          return hasAshTreePng;
+        case 'pine':
+          return hasPineTreePng;
+        case 'palm':
+          return hasPalmTreePng;
+        default:
+          return false;
+      }
+    };
+
     const worldHeight = world.height;
     const liquidLevels = world.liquidLevels;
     for (let ty = startTileY; ty < endTileY; ty += 1) {
@@ -593,8 +672,35 @@ export class ChunkPool {
         ) {
           continue;
         }
-        let blockFrame = BLOCK_ASSET_KEY_LUT[fgId];
+        // v5.1.3: Vertically stacked 1x2 / 1x3 doors use crisp non-stretched tall PNGs in Pass 4
+        if (
+          hasAnyTallDoorPng &&
+          ((fgId === BLOCK_ID.WOODEN_DOOR_CLOSED && hasTallClosedDoorPng) ||
+            (fgId === BLOCK_ID.WOODEN_DOOR_OPEN && hasTallOpenDoorPng))
+        ) {
+          const doorInfo = inspectStackedDoorAt(
+            fgBlocks,
+            worldWidth,
+            worldHeight,
+            tx,
+            ty,
+            BLOCK_ID.WOODEN_DOOR_CLOSED,
+            BLOCK_ID.WOODEN_DOOR_OPEN
+          );
+          if (doorInfo.stackHeight >= 2) {
+            continue;
+          }
+        }
         const leafVariant = getLeafVariantForBlockId(fgId);
+        const trunkVariantForSkip = leafVariant === null ? getTrunkVariantForBlockId(fgId) : null;
+        if (
+          hasAnyTreePng &&
+          (isVariantTreePngReady(leafVariant) || isVariantTreePngReady(trunkVariantForSkip))
+        ) {
+          // Drawn as a full biome PNG tree in Pass 4 with originX=0.5, originY=1.0
+          continue;
+        }
+        let blockFrame = BLOCK_ASSET_KEY_LUT[fgId];
         if (leafVariant !== null) {
           const leafMask = computeLeafNeighborMaskFast(fgBlocks, worldWidth, worldHeight, tx, ty);
           const leafVar = computeLeafVariationIndex(tx, ty);
@@ -865,6 +971,163 @@ export class ChunkPool {
               }
             }
           }
+        }
+      }
+    }
+
+    // Pass 4 (v5.1.2): Full-tree biome PNGs (`tree_forest`, `tree_ash`, `tree_pine`, `tree_palm`)
+    // Anchored at `originX = 0.5, originY = 1.0` directly on top edge of ground block with NEAREST crisp pixels.
+    if (hasAnyTreePng && this.treeStamp) {
+      const stamp = this.treeStamp;
+      const treeMinTx = Math.max(0, startTileX - 6);
+      const treeMaxTx = Math.min(worldWidth - 1, endTileX + 5);
+      const treeMinTy = startTileY;
+      const treeMaxTy = Math.min(worldHeight - 1, endTileY + 13);
+
+      for (let ty = treeMinTy; ty <= treeMaxTy; ty += 1) {
+        const dy = hasDynOverlap ? ty - dynY : 0;
+        const dy2 = dy * dy;
+        for (let tx = treeMinTx; tx <= treeMaxTx; tx += 1) {
+          const variant = getTreeBaseVariantAt(fgBlocks, worldWidth, worldHeight, tx, ty);
+          if (variant === null || !isVariantTreePngReady(variant)) {
+            continue;
+          }
+
+          const treeTexKey = getTreeOverrideKeyForVariant(variant);
+          const tex = this.scene.textures.get(treeTexKey);
+          const baseFrame = tex?.get();
+          if (!baseFrame || baseFrame.width <= 0 || baseFrame.height <= 0) {
+            continue;
+          }
+
+          const treeHeightTiles = measureTreeHeightTiles(
+            fgBlocks,
+            worldWidth,
+            worldHeight,
+            tx,
+            ty,
+            variant
+          );
+          const scale = computeTreeWorldScale(baseFrame.height, treeHeightTiles, TILE_SIZE);
+          const drawW = baseFrame.width * scale;
+          const drawH = baseFrame.height * scale;
+
+          const localAnchorX = (tx - startTileX) * TILE_SIZE + TILE_SIZE * 0.5;
+          const localAnchorY = (ty - startTileY + 1) * TILE_SIZE;
+
+          // Skip trees whose rendered bounding box does not intersect this 512x512 chunk
+          if (
+            localAnchorX + drawW * 0.5 < 0 ||
+            localAnchorX - drawW * 0.5 > CHUNK_PIXEL_SIZE ||
+            localAnchorY < 0 ||
+            localAnchorY - drawH > CHUNK_PIXEL_SIZE
+          ) {
+            continue;
+          }
+
+          // Sample max effective light between base trunk and lower crown so sunlit trees glow naturally
+          const baseIdx = ty * worldWidth + tx;
+          const sampleUpTy = Math.max(0, ty - 2);
+          const upIdx = sampleUpTy * worldWidth + tx;
+          const packedBase = lightMap[baseIdx];
+          const packedUp = lightMap[upIdx];
+          const skyBase = ((packedBase >>> 4) & 0x0f) * skyFactor;
+          const blkBase = packedBase & 0x0f;
+          const skyUp = ((packedUp >>> 4) & 0x0f) * skyFactor;
+          const blkUp = packedUp & 0x0f;
+          let eff = Math.max(skyBase, blkBase, skyUp, blkUp);
+          if (hasDynOverlap) {
+            const dx = tx - dynX;
+            const d2 = dx * dx + dy2;
+            if (d2 < dynR2) {
+              const dynL = dynInt * (1 - Math.sqrt(d2) / dynR);
+              if (dynL > eff) {
+                eff = dynL;
+              }
+            }
+          }
+          const lutIdx = Math.min(LIGHT_LUT_STEPS, (eff * 4 + 0.5) | 0);
+          const treeTint = FG_LIGHT_TINT_LUT[lutIdx];
+
+          stamp.setTexture(treeTexKey);
+          stamp.setOrigin(0.5, 1.0);
+          stamp.setScale(scale);
+          stamp.setTint(treeTint);
+          rt.batchDraw(stamp, Math.round(localAnchorX), Math.round(localAnchorY));
+        }
+      }
+    }
+
+    // Pass 4b (v5.1.3): Vertically stacked 1x2 / 1x3 wooden doors (`wooden_door_closed_tall` / `wooden_door_open_tall`)
+    // Anchored at `originX = 0.5, originY = 1.0` on bottom door tile with NEAREST aspect-preserving scale (zero stretching).
+    if (hasAnyTallDoorPng && this.treeStamp) {
+      const stamp = this.treeStamp;
+      const doorMinTx = Math.max(0, startTileX - 1);
+      const doorMaxTx = Math.min(worldWidth - 1, endTileX);
+      const doorMinTy = startTileY;
+      const doorMaxTy = Math.min(worldHeight - 1, endTileY + 3);
+
+      for (let ty = doorMinTy; ty <= doorMaxTy; ty += 1) {
+        const dy = hasDynOverlap ? ty - dynY : 0;
+        const dy2 = dy * dy;
+        for (let tx = doorMinTx; tx <= doorMaxTx; tx += 1) {
+          const fgId = fgBlocks[ty * worldWidth + tx];
+          if (fgId !== BLOCK_ID.WOODEN_DOOR_CLOSED && fgId !== BLOCK_ID.WOODEN_DOOR_OPEN) {
+            continue;
+          }
+          const doorInfo = inspectStackedDoorAt(
+            fgBlocks,
+            worldWidth,
+            worldHeight,
+            tx,
+            ty,
+            BLOCK_ID.WOODEN_DOOR_CLOSED,
+            BLOCK_ID.WOODEN_DOOR_OPEN
+          );
+          if (!doorInfo.isBaseTile || doorInfo.stackHeight < 2) {
+            continue;
+          }
+          const doorTexKey = doorInfo.isOpen ? TALL_DOOR_OPEN_KEY : TALL_DOOR_CLOSED_KEY;
+          if (!this.scene.textures.exists(doorTexKey)) {
+            continue;
+          }
+          const tex = this.scene.textures.get(doorTexKey);
+          const baseFrame = tex?.get();
+          if (!baseFrame || baseFrame.width <= 0 || baseFrame.height <= 0) {
+            continue;
+          }
+
+          const scale = computeTallDoorWorldScale(baseFrame.height, doorInfo.stackHeight, TILE_SIZE);
+          const drawH = baseFrame.height * scale;
+          const localAnchorX = (tx - startTileX) * TILE_SIZE + TILE_SIZE * 0.5;
+          const localAnchorY = (ty - startTileY + 1) * TILE_SIZE;
+          if (localAnchorY < 0 || localAnchorY - drawH > CHUNK_PIXEL_SIZE) {
+            continue;
+          }
+
+          const baseIdx = ty * worldWidth + tx;
+          const packed = lightMap[baseIdx];
+          const skyL = ((packed >>> 4) & 0x0f) * skyFactor;
+          const blkL = packed & 0x0f;
+          let eff = skyL > blkL ? skyL : blkL;
+          if (hasDynOverlap) {
+            const dx = tx - dynX;
+            const d2 = dx * dx + dy2;
+            if (d2 < dynR2) {
+              const dynL = dynInt * (1 - Math.sqrt(d2) / dynR);
+              if (dynL > eff) {
+                eff = dynL;
+              }
+            }
+          }
+          const lutIdx = Math.min(LIGHT_LUT_STEPS, (eff * 4 + 0.5) | 0);
+          const doorTint = FG_LIGHT_TINT_LUT[lutIdx];
+
+          stamp.setTexture(doorTexKey);
+          stamp.setOrigin(0.5, 1.0);
+          stamp.setScale(scale);
+          stamp.setTint(doorTint);
+          rt.batchDraw(stamp, Math.round(localAnchorX), Math.round(localAnchorY));
         }
       }
     }

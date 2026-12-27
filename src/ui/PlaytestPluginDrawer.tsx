@@ -20,6 +20,31 @@ import {
   type PlaytestTimeScale,
 } from '../systems/playtestPresetsLogic';
 import { BIOME_DUNGEON_DEFINITIONS } from '../world/biomeDungeonLogic';
+import {
+  getBossFantasticProfile,
+  type BossFantasticArchetypeId,
+} from '../systems/bossKinematicsLogic';
+
+const ARCHETYPE_BADGE_META: Record<
+  BossFantasticArchetypeId,
+  { readonly icon: string; readonly shortLabel: string }
+> = {
+  giant_slime: { icon: '🫧', shortLabel: 'Slime Kralı' },
+  ancient_treant: { icon: '🌳', shortLabel: 'Kadim Ağaç' },
+  underground_worm: { icon: '🪱', shortLabel: 'Kaya Solucanı' },
+  phoenix: { icon: '🔥', shortLabel: 'Anka Kuşu' },
+  celestial_dragon: { icon: '🐉', shortLabel: 'Çin Ejderhası' },
+  storm_griffin: { icon: '🦅', shortLabel: 'Fırtına Grifonu' },
+  ash_knight: { icon: '⚔️', shortLabel: 'Kül Şövalyesi' },
+  deep_kraken: { icon: '🐙', shortLabel: 'Derin Kraken' },
+  magma_crystal_golem: { icon: '🌋', shortLabel: 'Magma Golemi' },
+  spirit_lightning_tiger: { icon: '⚡', shortLabel: 'Yıldırım Kaplanı' },
+  frost_lich: { icon: '❄️', shortLabel: 'Buzul Lich' },
+  armored_lightning_titan: { icon: '🔨', shortLabel: 'Yıldırım Titanı' },
+  cosmic_void_eye: { icon: '👁️', shortLabel: 'Hiçlik Gözü' },
+  ancient_crimson_pharaoh: { icon: '🏺', shortLabel: 'Kızıl Firavun' },
+  abyss_demon_lord: { icon: '😈', shortLabel: 'İblis Lordu' },
+};
 
 export interface PlaytestPluginDrawerProps {
   readonly snapshot: UISnapshot;
@@ -479,6 +504,64 @@ export function PlaytestPluginDrawer({ snapshot, onClose }: PlaytestPluginDrawer
               <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-[10.5px] text-[#a7f3d0]">
                 <span>Durum: {telemetry.botStatusLabel}</span>
                 <span>Hedef: {telemetry.activeTargetName ?? 'Yok'}</span>
+              </div>
+            </section>
+
+            {/* v4.7.1 All 15 Existing Bosses — Pixel-Art 1-Click Inspector + Clear */}
+            <section
+              data-testid="playtest-fantastic-boss-quick-grid"
+              className="space-y-2 border border-[#4c3575] bg-[#140f24] p-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-mono text-[10.5px] font-bold uppercase tracking-wider text-[#f0abfc]">
+                  🐉 15 Piksel Boss · Tek Tık İncele
+                </div>
+                <button
+                  type="button"
+                  data-testid="playtest-clear-boss-btn"
+                  onClick={() =>
+                    eventBus.emit('UI_COMMAND', { type: 'PLAYTEST_CLEAR_ACTIVE_BOSS' })
+                  }
+                  className="cursor-pointer border border-[#ef4444]/80 bg-[#3b1219] px-2 py-0.5 font-mono text-[10px] font-bold text-[#fecaca] hover:bg-[#521822]"
+                >
+                  🧹 Aktif Bossu Temizle
+                </button>
+              </div>
+              <div className="grid max-h-56 grid-cols-2 gap-1 overflow-y-auto pr-0.5 font-mono text-[10px]">
+                {allBosses.map((boss, idx) => {
+                  const profile = getBossFantasticProfile(boss.id);
+                  const badge = ARCHETYPE_BADGE_META[profile.archetype];
+                  return (
+                    <button
+                      key={boss.id}
+                      type="button"
+                      data-testid={`playtest-spawn-boss-${boss.id}`}
+                      title={`${idx + 1}. ${boss.name} — ${profile.fantasticName} (${badge.shortLabel})`}
+                      onClick={() => {
+                        if (snapshot.activeBossName !== null) {
+                          eventBus.emit('UI_COMMAND', { type: 'PLAYTEST_CLEAR_ACTIVE_BOSS' });
+                        }
+                        setSelectedBossId(boss.id);
+                        eventBus.emit('UI_COMMAND', {
+                          type: 'PLAYTEST_SUMMON_AND_FIGHT',
+                          kind: 'boss',
+                          targetId: boss.id,
+                          enableBot: false,
+                        });
+                      }}
+                      className="flex cursor-pointer flex-col border border-[#3a4f78] bg-[#111c33] px-1.5 py-1 text-left transition-colors hover:border-[#facc15] hover:bg-[#192846]"
+                    >
+                      <div className="flex items-center gap-1 font-bold text-[#f1f5f9]">
+                        <span aria-hidden="true">{badge.icon}</span>
+                        <span className="truncate">{boss.name}</span>
+                      </div>
+                      <div className="truncate text-[9px] text-[#a5b4fc]">
+                        {idx + 1}. {badge.shortLabel}
+                        {profile.isSegmented ? ` (${profile.segmentCount}p)` : ''}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
 

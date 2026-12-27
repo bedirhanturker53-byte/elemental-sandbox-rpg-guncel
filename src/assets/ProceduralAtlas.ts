@@ -18773,6 +18773,157 @@ const TILE_SPEC_MAP: Readonly<Record<string, TileSpec>> = Object.freeze({
 });
 
 const ICON_DATA_URL_CACHE = new Map<string, string>();
+const TILE_OVERRIDE_CANVAS_MAP = new Map<string, HTMLCanvasElement>();
+// Phaser.Textures.FilterMode.NEAREST === 1 (kept numeric so ProceduralAtlas stays type-only for Phaser imports in Node tests)
+const FILTER_MODE_NEAREST = 1 as Phaser.Textures.FilterMode;
+
+/**
+ * v5.1.1: Registers a rasterized 16x16 PNG override canvas for a tile/wall texture key.
+ * Updates both the tile atlas override map and React UI icon data-URL cache in lockstep.
+ */
+export function registerProceduralTileOverride(
+  key: string,
+  canvas: HTMLCanvasElement,
+  dataUrl?: string | null
+): void {
+  TILE_OVERRIDE_CANVAS_MAP.set(key, canvas);
+  if (typeof dataUrl === 'string' && dataUrl.length > 0) {
+    ICON_DATA_URL_CACHE.set(key, dataUrl);
+  } else {
+    ICON_DATA_URL_CACHE.delete(key);
+  }
+}
+
+export function getProceduralTileOverrideCanvas(key: string): HTMLCanvasElement | undefined {
+  return TILE_OVERRIDE_CANVAS_MAP.get(key);
+}
+
+export function clearProceduralTileOverrides(): void {
+  for (const key of TILE_OVERRIDE_CANVAS_MAP.keys()) {
+    ICON_DATA_URL_CACHE.delete(key);
+  }
+  TILE_OVERRIDE_CANVAS_MAP.clear();
+}
+
+/**
+ * v5.1.2: Paints a volumetric partial-height liquid top frame (levels 1..8) directly from
+ * a loaded `tile_water` or `tile_lava` PNG override canvas while preserving foam/crust shimmer.
+ */
+function paintPartialLiquidFromOverride(
+  ctx: CanvasRenderingContext2D,
+  offsetX: number,
+  offsetY: number,
+  overrideCanvas: HTMLCanvasElement,
+  kind: 'water' | 'lava',
+  level: number
+): void {
+  const clamped = Math.max(1, Math.min(8, Math.floor(level)));
+  const fillH = clamped * 2;
+  const topY = offsetY + (16 - fillH);
+
+  ctx.clearRect(offsetX, offsetY, 16, 16);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    overrideCanvas,
+    0,
+    Math.max(0, overrideCanvas.height - Math.round((overrideCanvas.height * fillH) / 16)),
+    overrideCanvas.width,
+    Math.max(1, Math.round((overrideCanvas.height * fillH) / 16)),
+    offsetX,
+    topY,
+    16,
+    fillH
+  );
+
+  // Preserve crisp surface meniscus crest so shallow liquid levels remain instantly legible
+  if (kind === 'water') {
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.85)';
+    ctx.fillRect(offsetX, topY, 16, 1);
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.92)';
+    ctx.fillRect(offsetX + 1, topY, 4, 1);
+    ctx.fillRect(offsetX + 8, topY, 3, 1);
+    ctx.fillRect(offsetX + 13, topY, 2, 1);
+  } else {
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.92)';
+    ctx.fillRect(offsetX, topY, 16, 1);
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.96)';
+    ctx.fillRect(offsetX + 2, topY, 3, 1);
+    ctx.fillRect(offsetX + 8, topY, 4, 1);
+  }
+}
+
+/**
+ * v5.1.1 + v5.1.2: Patches already-built WORLD_TILE_ATLAS frames in-place with crisp 16x16 PNG overrides
+ * (`imageSmoothingEnabled = false` + `FilterMode.NEAREST`) before ChunkPool draws chunks.
+ * Also refreshes partial liquid surface frames (`tile_water_top_1..8`, `tile_lava_top_1..8`) when liquid PNGs are overridden.
+ */
+export function patchWorldTileAtlasFrames(
+  scene: Phaser.Scene,
+  overrides: ReadonlyMap<string, HTMLCanvasElement>
+): number {
+  const atlasKey = PROCEDURAL_TEXTURE_KEYS.WORLD_TILE_ATLAS;
+  if (!scene.textures.exists(atlasKey) || overrides.size === 0) {
+    return 0;
+  }
+  const tex = scene.textures.get(atlasKey) as Phaser.Textures.CanvasTexture;
+  if (!tex || typeof tex.getContext !== 'function') {
+    return 0;
+  }
+  const ctx = tex.getContext();
+  if (!ctx) {
+    return 0;
+  }
+  ctx.imageSmoothingEnabled = false;
+  let patched = 0;
+
+  for (const [frameKey, overrideCanvas] of overrides.entries()) {
+    const frame = tex.get(frameKey);
+    if (!frame || frame.name !== frameKey) {
+      continue;
+    }
+    ctx.clearRect(frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight);
+    ctx.drawImage(
+      overrideCanvas,
+      0,
+      0,
+      overrideCanvas.width,
+      overrideCanvas.height,
+      frame.cutX,
+      frame.cutY,
+      frame.cutWidth,
+      frame.cutHeight
+    );
+    patched += 1;
+
+    if (
+      frameKey === PROCEDURAL_TEXTURE_KEYS.TILE_WATER ||
+      frameKey === PROCEDURAL_TEXTURE_KEYS.TILE_LAVA
+    ) {
+      const kind = frameKey === PROCEDURAL_TEXTURE_KEYS.TILE_WATER ? 'water' : 'lava';
+      for (let lvl = 1; lvl <= 8; lvl += 1) {
+        const topFrameKey = kind === 'water' ? `tile_water_top_${lvl}` : `tile_lava_top_${lvl}`;
+        const topFrame = tex.get(topFrameKey);
+        if (topFrame && topFrame.name === topFrameKey) {
+          paintPartialLiquidFromOverride(
+            ctx,
+            topFrame.cutX,
+            topFrame.cutY,
+            overrideCanvas,
+            kind,
+            lvl
+          );
+          patched += 1;
+        }
+      }
+    }
+  }
+
+  if (patched > 0) {
+    tex.refresh();
+  }
+  tex.setFilter(FILTER_MODE_NEAREST);
+  return patched;
+}
 
 function getBossPortraitDrawer(key: string): ((ctx: CanvasRenderingContext2D) => void) | null {
   switch (key) {
@@ -18842,6 +18993,18 @@ export function getProceduralIconDataUrl(key: string): string | null {
     return creatureIconUrl;
   }
 
+  // v5.1.1: Prefer registered PNG tile/wall override canvas so UI icons match world tiles 1:1
+  const overrideCanvas = TILE_OVERRIDE_CANVAS_MAP.get(key);
+  if (overrideCanvas) {
+    try {
+      const dataUrl = overrideCanvas.toDataURL('image/png');
+      ICON_DATA_URL_CACHE.set(key, dataUrl);
+      return dataUrl;
+    } catch {
+      ICON_DATA_URL_CACHE.delete(key);
+    }
+  }
+
   const spec = TILE_SPEC_MAP[key];
   if (spec) {
     const canvas = document.createElement('canvas');
@@ -18902,6 +19065,7 @@ function createCanvasTexture(
   ctx.clearRect(0, 0, width, height);
   draw(ctx, width, height);
   canvasTexture.refresh();
+  canvasTexture.setFilter(FILTER_MODE_NEAREST);
   return true;
 }
 
@@ -19021,26 +19185,53 @@ function createWorldTileAtlas(scene: Phaser.Scene): boolean {
 
   for (let i = 0; i < WORLD_TILE_KEYS.length; i += 1) {
     const frameKey = WORLD_TILE_KEYS[i];
+    const overrideCanvas = TILE_OVERRIDE_CANVAS_MAP.get(frameKey);
+    const { ox, oy } = slotOffset(i);
+    if (overrideCanvas) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        overrideCanvas,
+        0,
+        0,
+        overrideCanvas.width,
+        overrideCanvas.height,
+        ox,
+        oy,
+        tileSize,
+        tileSize
+      );
+      canvasTexture.add(frameKey, 0, ox, oy, tileSize, tileSize);
+      continue;
+    }
     const spec = TILE_SPEC_MAP[frameKey];
     if (!spec) {
       continue;
     }
-    const { ox, oy } = slotOffset(i);
     paintPixelGrid(ctx, spec.rows, spec.palette, ox, oy);
     canvasTexture.add(frameKey, 0, ox, oy, tileSize, tileSize);
   }
 
-  // v2.2.0: Append 16 partial-height volumetric surface frames (water 1..8, lava 1..8)
+  // v2.2.0 + v5.1.2: Append 16 partial-height volumetric surface frames (water 1..8, lava 1..8)
   let extraCursor = WORLD_TILE_KEYS.length;
+  const waterOverrideCanvas = TILE_OVERRIDE_CANVAS_MAP.get(PROCEDURAL_TEXTURE_KEYS.TILE_WATER);
   for (let lvl = 1; lvl <= 8; lvl += 1) {
     const { ox, oy } = slotOffset(extraCursor);
-    paintPartialLiquidTile(ctx, ox, oy, 'water', lvl);
+    if (waterOverrideCanvas) {
+      paintPartialLiquidFromOverride(ctx, ox, oy, waterOverrideCanvas, 'water', lvl);
+    } else {
+      paintPartialLiquidTile(ctx, ox, oy, 'water', lvl);
+    }
     canvasTexture.add(`tile_water_top_${lvl}`, 0, ox, oy, tileSize, tileSize);
     extraCursor += 1;
   }
+  const lavaOverrideCanvas = TILE_OVERRIDE_CANVAS_MAP.get(PROCEDURAL_TEXTURE_KEYS.TILE_LAVA);
   for (let lvl = 1; lvl <= 8; lvl += 1) {
     const { ox, oy } = slotOffset(extraCursor);
-    paintPartialLiquidTile(ctx, ox, oy, 'lava', lvl);
+    if (lavaOverrideCanvas) {
+      paintPartialLiquidFromOverride(ctx, ox, oy, lavaOverrideCanvas, 'lava', lvl);
+    } else {
+      paintPartialLiquidTile(ctx, ox, oy, 'lava', lvl);
+    }
     canvasTexture.add(`tile_lava_top_${lvl}`, 0, ox, oy, tileSize, tileSize);
     extraCursor += 1;
   }
@@ -19102,6 +19293,7 @@ function createWorldTileAtlas(scene: Phaser.Scene): boolean {
   }
 
   canvasTexture.refresh();
+  canvasTexture.setFilter(FILTER_MODE_NEAREST);
   return true;
 }
 
@@ -19387,54 +19579,44 @@ function drawForestFar(ctx: CanvasRenderingContext2D, width: number, height: num
     width,
     height,
     [
-      { center: 48, peakY: 36, halfW: 68 },
-      { center: 146, peakY: 16, halfW: 84 },
-      { center: 244, peakY: 40, halfW: 66 },
-      { center: 348, peakY: 22, halfW: 78 },
-      { center: 454, peakY: 32, halfW: 72 },
+      { center: 46, peakY: 42, halfW: 68 },
+      { center: 148, peakY: 26, halfW: 82 },
+      { center: 268, peakY: 44, halfW: 72 },
+      { center: 382, peakY: 22, halfW: 86 },
+      { center: 472, peakY: 40, halfW: 60 },
     ],
-    96,
-    '#305568',
-    '#1f3a4b',
-    '#6691a6',
-    36,
-    '#152b34'
+    74,
+    '#4a7060',
+    '#2f4e45',
+    '#7fb095',
+    32,
+    '#243d38'
   );
-  // Soft forest mist veil across lower valleys
-  ctx.fillStyle = 'rgba(30, 62, 66, 0.34)';
-  ctx.fillRect(0, 96, width, 28);
 }
 
 function drawForestMid(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-  const treePositions = [18, 42, 61, 88, 114, 139, 176, 204, 229, 268, 294, 319, 352, 386, 412, 446, 479, 498];
-  const treeSet = new Set(treePositions);
   for (let x = 0; x < width; x += 1) {
-    const waveA = Math.sin((x / width) * Math.PI * 2) * 11;
-    const waveB = Math.cos((x / width) * Math.PI * 6 + 0.8) * 6;
-    const waveC = Math.sin((x / width) * Math.PI * 10 + 2.1) * 3;
-    const ridgeY = Math.floor(48 + waveA + waveB + waveC);
-
-    ctx.fillStyle = '#153433';
-    ctx.fillRect(x, ridgeY, 1, height - ridgeY);
-    ctx.fillStyle = '#255a4d';
-    ctx.fillRect(x, ridgeY, 1, 3);
-
-    if (treeSet.has(x) && ridgeY > 18) {
-      const tall = (x * 7) % 3 === 0;
-      const h = tall ? 13 : 9;
-      ctx.fillStyle = '#0f2728';
-      ctx.fillRect(x, ridgeY - h, 2, h);
-      ctx.fillRect(x - 2, ridgeY - h + 3, 6, 3);
-      ctx.fillRect(x - 4, ridgeY - h + 6, 10, 4);
-      ctx.fillStyle = '#1e4e45';
-      ctx.fillRect(x - 1, ridgeY - h + 2, 2, h - 3);
+    const hillY = Math.round(
+      52 + Math.sin((x / width) * Math.PI * 2) * 10 + Math.cos((x / width) * Math.PI * 6) * 5
+    );
+    ctx.fillStyle = '#1f4531';
+    ctx.fillRect(x, hillY, 1, height - hillY);
+    ctx.fillStyle = '#2d6243';
+    ctx.fillRect(x, hillY, 1, 4);
+  }
+  const pines = [16, 46, 78, 112, 148, 184, 222, 260, 298, 336, 374, 412, 448, 486];
+  for (let i = 0; i < pines.length; i += 1) {
+    const px = pines[i];
+    const baseY = Math.round(
+      52 + Math.sin((px / width) * Math.PI * 2) * 10 + Math.cos((px / width) * Math.PI * 6) * 5
+    );
+    const h = i % 3 === 0 ? 20 : i % 2 === 0 ? 15 : 12;
+    for (let row = 0; row < h; row += 1) {
+      const halfW = Math.max(1, Math.floor(((row + 1) / h) * (h * 0.45)));
+      ctx.fillStyle = row < 4 ? '#356f49' : '#163525';
+      ctx.fillRect(px - halfW, baseY - h + row, halfW * 2 + 1, 1);
     }
   }
-  const grad = ctx.createLinearGradient(0, height - 38, 0, height);
-  grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(1, '#102424');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, height - 38, width, 38);
 }
 
 function drawVolcanicFar(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -21061,6 +21243,14 @@ export function generateProceduralTexture(
   if (npcPalette) {
     return createCanvasTexture(scene, key, 24, 44, (ctx) => {
       drawTerrariaHumanoid(ctx, npcPalette, 'idle');
+    });
+  }
+
+  const overrideCanvas = TILE_OVERRIDE_CANVAS_MAP.get(key);
+  if (overrideCanvas) {
+    return createCanvasTexture(scene, key, overrideCanvas.width, overrideCanvas.height, (ctx) => {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(overrideCanvas, 0, 0, overrideCanvas.width, overrideCanvas.height);
     });
   }
 

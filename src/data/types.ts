@@ -1570,6 +1570,10 @@ export interface ActiveBossSnapshot {
   readonly arenaEffectLabel: string | null;
   readonly effectiveDefense: number;
   readonly accentHex: string;
+  readonly fantasticArchetype?: string;
+  readonly fantasticName?: string;
+  readonly fantasticTitle?: string;
+  readonly phaseRoman?: string;
 }
 
 export interface BossStateSnapshot {

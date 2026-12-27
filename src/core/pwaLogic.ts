@@ -1,7 +1,7 @@
 import { ErrorLogger } from './ErrorLogger';
 
 export const PWA_CACHE_PREFIX = 'elemental-rpg-';
-export const PWA_CACHE_NAME = 'elemental-rpg-v4.6.4';
+export const PWA_CACHE_NAME = 'elemental-rpg-v5.1.5';
 export const PWA_SW_URL = './sw.js';
 
 export interface ServiceWorkerEnvironment {
@@ -32,12 +32,28 @@ function isLocalhostHost(hostname?: string): boolean {
   return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '[::1]';
 }
 
+export function isPreviewHost(hostname?: string): boolean {
+  if (!hostname) {
+    return false;
+  }
+  const normalized = hostname.trim().toLowerCase();
+  return (
+    normalized.endsWith('.run.app') ||
+    normalized.endsWith('.webcontainer.io') ||
+    normalized.endsWith('.googleusercontent.com')
+  );
+}
+
 /**
  * Determines whether registering the production PWA service worker is safe.
- * Strictly disabled in development builds so Vite dev / AI Studio preview never caches stale bundles.
+ * Strictly disabled in development builds and AI Studio / Cloud Run preview hosts (`*.run.app`)
+ * so preview iframes never serve stale HTML/JS chunks from an older build.
  */
 export function shouldRegisterServiceWorker(env: ServiceWorkerEnvironment): boolean {
   if (!env.isProd || !env.hasServiceWorker) {
+    return false;
+  }
+  if (isPreviewHost(env.hostname)) {
     return false;
   }
   if (env.protocol && env.protocol !== 'https:' && env.protocol !== 'http:') {
@@ -149,7 +165,53 @@ export function validateWebManifest(raw: unknown): WebManifestValidationResult {
 }
 
 /**
+ * Unregisters all active Service Workers for this origin and clears Elemental RPG Cache Storage
+ * entries (without touching IndexedDB/localStorage game saves). Used automatically in dev/preview
+ * environments and by the ErrorBoundary "Önbelleği Temizle & Yeniden Başlat" recovery button.
+ */
+export async function unregisterAndClearPwaCaches(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(
+        registrations.map((registration) =>
+          registration.unregister().catch((err: unknown) => {
+            ErrorLogger.capture('PWA.unregisterServiceWorker', err);
+            return false;
+          })
+        )
+      );
+    }
+  } catch (err: unknown) {
+    ErrorLogger.capture('PWA.getRegistrations', err);
+  }
+
+  try {
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((key) => key.startsWith(PWA_CACHE_PREFIX))
+          .map((key) =>
+            caches.delete(key).catch((err: unknown) => {
+              ErrorLogger.capture('PWA.deleteCache', err);
+              return false;
+            })
+          )
+      );
+    }
+  } catch (err: unknown) {
+    ErrorLogger.capture('PWA.clearCaches', err);
+  }
+}
+
+/**
  * Registers public/sw.js safely on window load in production environments only.
+ * In development or preview (`*.run.app`) environments, automatically unregisters any
+ * leftover Service Worker and clears stale caches so new builds never hit a blank screen.
  */
 export function registerPwaServiceWorker(isProd: boolean): void {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
@@ -165,6 +227,7 @@ export function registerPwaServiceWorker(isProd: boolean): void {
   });
 
   if (!allowed) {
+    void unregisterAndClearPwaCaches();
     return;
   }
 

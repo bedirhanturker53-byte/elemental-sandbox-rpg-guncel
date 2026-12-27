@@ -139,6 +139,13 @@ export interface ProjectileSlotState {
   // v4.4.0 Biome Dungeon Relic projectile fields (wall bounce & gentle homing)
   bouncesRemaining: number;
   homingStrength: number;
+  // v4.8.1/v4.8.2 Optional custom 4x3 PNG boss Row 2 VFX sprite override
+  customTextureKey: string | null;
+  customFrameIndex: number;
+  customScale: number;
+  customSpinRadPerSec: number;
+  onImpactCustomFrame: number | null;
+  onImpactDisplayPx: number;
 }
 
 export interface SpawnProjectileInput {
@@ -181,6 +188,15 @@ export interface SpawnProjectileInput {
   readonly chainDamageRatio?: number;
   readonly maxBounces?: number;
   readonly homingStrength?: number;
+  readonly customTextureKey?: string;
+  readonly customFrameIndex?: number;
+  readonly customScale?: number;
+  readonly customVfxFrame?: number;
+  readonly customDisplayPx?: number;
+  readonly customSpinRadPerSec?: number;
+  readonly customGravityPx?: number;
+  readonly onImpactCustomFrame?: number;
+  readonly onImpactDisplayPx?: number;
 }
 
 export type ProjectileStepOutcome = 'alive' | 'hit_block' | 'expired';
@@ -237,6 +253,12 @@ export function createProjectileSlot(): ProjectileSlotState {
     chainDamageRatio: 0.72,
     bouncesRemaining: 0,
     homingStrength: 0,
+    customTextureKey: null,
+    customFrameIndex: 0,
+    customScale: 1,
+    customSpinRadPerSec: 0,
+    onImpactCustomFrame: null,
+    onImpactDisplayPx: 84,
   };
 }
 
@@ -356,7 +378,10 @@ export function activateProjectileSlot(
   slot.y = input.y;
   slot.vx = input.vx;
   slot.vy = input.vy;
-  slot.gravity = getGravityForProjectileKind(input.kind);
+  slot.gravity =
+    input.customGravityPx !== undefined
+      ? input.customGravityPx
+      : getGravityForProjectileKind(input.kind);
   slot.rotationRad = Math.atan2(input.vy, input.vx);
   slot.damage = Math.max(1, Math.round(input.damage));
   slot.damageType = input.damageType ?? getDefaultDamageType(input.kind);
@@ -491,6 +516,14 @@ export function activateProjectileSlot(
   );
   slot.homingStrength =
     input.homingStrength ?? (input.kind === 'astral_homing_arrow' ? 5.5 : 0);
+
+  // v4.8.1/v4.8.2 Custom Row 2 PNG boss VFX sprite override
+  slot.customTextureKey = input.customTextureKey ?? null;
+  slot.customFrameIndex = input.customFrameIndex ?? 0;
+  slot.customScale = input.customScale ?? 1;
+  slot.customSpinRadPerSec = input.customSpinRadPerSec ?? 0;
+  slot.onImpactCustomFrame = input.onImpactCustomFrame ?? null;
+  slot.onImpactDisplayPx = input.onImpactDisplayPx ?? 84;
 }
 
 export function stepProjectile(

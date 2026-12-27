@@ -56,6 +56,34 @@ import { isYoyoProjectileKind, type SpawnProjectileInput } from './projectileLog
 import type { ProjectileHitTarget, ProjectileTargetHit } from './ProjectilePool';
 import type { ElementReactionTriggerEvent } from './TrainingDummy';
 import type { FloatingTextPool } from './FloatingTextPool';
+import { BossFantasticRenderer } from './BossFantasticRenderer';
+import { BossVfxFactory } from './BossVfxFactory';
+import type { ModernVfxLayer } from '../art/ModernVfxLayer';
+import type { SvgTextureBaker } from '../art/SvgTextureBaker';
+import {
+  BossLifecycleRegistry,
+  type BossDespawnReport,
+  type BossDespawnTrigger,
+  type BossLifecycleSnapshot,
+} from '../../systems/bossLifecycleLogic';
+import {
+  createBossArchetypeAiState,
+  createSegmentChain,
+  findHitSegmentInCircle,
+  findHitSegmentInMeleeArc,
+  findHitSegmentsInCircle,
+  flashAllSegments,
+  flashSegment,
+  formatBossPhaseRoman,
+  getBossFantasticProfile,
+  resolveBossContactCollision,
+  stepBossArchetypeAi,
+  stepSegmentChain,
+  type BossArchetypeActionEvent,
+  type BossArchetypeAiState,
+  type BossFantasticProfile,
+  type BossSegmentNode,
+} from '../../systems/bossKinematicsLogic';
 
 interface TilePhysicsBody {
   x: number;
@@ -187,6 +215,7 @@ export interface BossEntityCallbacks {
   readonly onBossDefeated: (payload: BossDefeatCallbackPayload) => void;
   readonly onBossHitPlayer: (event: BossHitPlayerEvent) => boolean;
   readonly onSpawnProjectile?: (input: SpawnProjectileInput) => void;
+  readonly onClearBossProjectiles?: () => number;
   readonly onSummonMinions: (
     tilePositions: ReadonlyArray<{ readonly tileX: number; readonly tileY: number }>,
     maxCount: number
@@ -562,6 +591,7 @@ export class BossEntity {
   };
   private facing: -1 | 1 = -1;
   private hurtFlashMs = 0;
+  private customSheetHurtFlashMs = 0;
   private phaseFlashMs = 0;
   private contactCooldownMs = 0;
   private attackCooldownMs = 1400;
@@ -617,6 +647,68 @@ export class BossEntity {
   private oneWayRunDir: -1 | 0 | 1 = 0;
   private oneWayRunMs = 0;
   private interceptCooldownMs = 0;
+  // v4.7.4 Articulated Rig Renderer, Pixel VFX Factory, Lifecycle Registry & Arena Hazards
+  private readonly fantasticRenderer: BossFantasticRenderer;
+  private readonly bossVfxFactory: BossVfxFactory;
+  private readonly lifecycleRegistry = new BossLifecycleRegistry();
+  private activeSpawnGeneration = 0;
+  private readonly sporeZoneGraphics: Phaser.GameObjects.Graphics;
+  private fantasticProfile: BossFantasticProfile | null = null;
+  private archetypeAiState: BossArchetypeAiState | null = null;
+  private segments: BossSegmentNode[] = [];
+  private toxicSporeZones: Array<{
+    x: number;
+    y: number;
+    radiusPx: number;
+    remainingMs: number;
+    tickTimerMs: number;
+    damagePerTick: number;
+  }> = [];
+  private roamingTornadoes: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    pullRadiusPx: number;
+    remainingMs: number;
+    tickTimerMs: number;
+    damage: number;
+  }> = [];
+  private obeliskLaserHazards: Array<{
+    x1: number;
+    x2: number;
+    groundY: number;
+    remainingMs: number;
+    tickTimerMs: number;
+    damage: number;
+  }> = [];
+  private sandstormVortices: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    pullRadiusPx: number;
+    remainingMs: number;
+    tickTimerMs: number;
+    damage: number;
+  }> = [];
+  private abyssBlackHoles: Array<{
+    x: number;
+    y: number;
+    pullRadiusPx: number;
+    remainingMs: number;
+    tickTimerMs: number;
+    damage: number;
+  }> = [];
+  private abyssSpinningLasers: Array<{
+    originX: number;
+    originY: number;
+    baseAngleRad: number;
+    angularVelRadPerSec: number;
+    beamLengthPx: number;
+    beamCount: number;
+    remainingMs: number;
+    tickTimerMs: number;
+    damage: number;
+  }> = [];
 
   public constructor(scene: Phaser.Scene, callbacks: BossEntityCallbacks) {
     this.scene = scene;
@@ -635,6 +727,16 @@ export class BossEntity {
     this.telegraphGraphics = scene.add.graphics();
     this.telegraphGraphics.setDepth(20);
     this.telegraphGraphics.setVisible(false);
+
+    this.sporeZoneGraphics = scene.add.graphics();
+    this.sporeZoneGraphics.setDepth(26);
+    this.sporeZoneGraphics.setVisible(false);
+
+    this.fantasticRenderer = new BossFantasticRenderer(scene);
+    this.fantasticRenderer.setVisible(false);
+
+    this.bossVfxFactory = new BossVfxFactory(scene);
+    this.bossVfxFactory.setVisible(false);
 
     this.warningText = scene.add.text(0, 0, '', {
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -695,67 +797,101 @@ export class BossEntity {
     this.combatVfxPool = pool;
   }
 
+  /** v5.0.0: Attaches the SVG Texture Baker and Modern VFX Layer to BossRigRenderer & BossVfxFactory. */
+  public setArtEngine(baker: SvgTextureBaker | null, modernVfx: ModernVfxLayer | null): void {
+    this.fantasticRenderer.setArtEngine(baker, modernVfx);
+    this.bossVfxFactory.setModernVfxLayer(modernVfx);
+  }
+
+  private handleProjectileHitOnSegment(hit: ProjectileTargetHit, segmentIndex: number): void {
+    if (!this.active || !this.bossData || !this.currentPhase || this.hp <= 0) {
+      return;
+    }
+    const isRapidMultiTick =
+      (hit.projectileKind !== undefined && isYoyoProjectileKind(hit.projectileKind)) ||
+      hit.sourceName.includes('Minyon');
+    if (isRapidMultiTick) {
+      if (this.rapidMultiHitInvulnMs > 0) {
+        return;
+      }
+      this.rapidMultiHitInvulnMs = 110;
+    }
+    flashSegment(this.segments, segmentIndex, 170);
+    const effectiveDefense = getEffectiveBossDefense(this.bossData, this.currentPhase);
+    const effectiveResistances = getEffectiveBossResistances(this.bossData, this.currentPhase);
+    const isBossShocked = this.statusManager.has('shocked');
+    const shockedAdjustedHitDmg =
+      hit.isCrit && isBossShocked ? Math.max(1, Math.round(hit.damage * 1.2)) : hit.damage;
+    const calc = calculateDamage({
+      baseDamage: shockedAdjustedHitDmg,
+      damageType: hit.damageType,
+      critChance: 0,
+      targetDefense: 0,
+      targetResistances: effectiveResistances,
+      isTargetShielded: this.statusManager.isShielded(),
+      isTargetShocked: isBossShocked,
+      randomFn: () => 0.99,
+    });
+    const mitigatedDamage = applyBossArmorMitigation(
+      calc.finalDamage,
+      Math.max(0, effectiveDefense - this.playerArmorPenetration),
+      hit.damageType
+    );
+    this.applyCalculatedHit(
+      mitigatedDamage,
+      hit.isCrit,
+      hit.damageType,
+      hit.knockbackDirX * hit.knockbackStrength * 3,
+      -25,
+      hit.statusEffectId ?? undefined,
+      hit.statusDurationMs,
+      hit.statusPower,
+      hit.secondaryStatusEffectId ?? undefined,
+      hit.secondaryStatusDurationMs,
+      hit.secondaryStatusPower
+    );
+  }
+
   public getHitTarget(): ProjectileHitTarget | null {
     if (!this.active || !this.bossData || this.hp <= 0) {
       return null;
     }
     const cx = this.body.x + this.body.width / 2;
     const cy = this.body.y + this.body.height / 2;
+    const radius = this.fantasticProfile ? Math.max(22, this.fantasticProfile.baseRadiusPx) : 22;
     return {
       id: `boss_${this.bossData.id}`,
       x: cx,
       y: cy,
-      radiusPx: 22,
+      radiusPx: radius,
       onProjectileHit: (hit: ProjectileTargetHit) => {
-        if (!this.active || !this.bossData || !this.currentPhase || this.hp <= 0) {
-          return;
-        }
-        // v3.6.3 Fair 110ms micro-invulnerability ONLY for rapid continuous multi-tick hits (yoyo / rapid minion spam);
-        // melee combos, arrows, and Q/E/R/F spells are never blocked.
-        const isRapidMultiTick =
-          (hit.projectileKind !== undefined && isYoyoProjectileKind(hit.projectileKind)) ||
-          hit.sourceName.includes('Minyon');
-        if (isRapidMultiTick) {
-          if (this.rapidMultiHitInvulnMs > 0) {
-            return;
-          }
-          this.rapidMultiHitInvulnMs = 110;
-        }
-        const effectiveDefense = getEffectiveBossDefense(this.bossData, this.currentPhase);
-        const effectiveResistances = getEffectiveBossResistances(this.bossData, this.currentPhase);
-        const isBossShocked = this.statusManager.has('shocked');
-        const shockedAdjustedHitDmg =
-          hit.isCrit && isBossShocked ? Math.max(1, Math.round(hit.damage * 1.2)) : hit.damage;
-        const calc = calculateDamage({
-          baseDamage: shockedAdjustedHitDmg,
-          damageType: hit.damageType,
-          critChance: 0,
-          targetDefense: 0,
-          targetResistances: effectiveResistances,
-          isTargetShielded: this.statusManager.isShielded(),
-          isTargetShocked: isBossShocked,
-          randomFn: () => 0.99,
-        });
-        const mitigatedDamage = applyBossArmorMitigation(
-          calc.finalDamage,
-          Math.max(0, effectiveDefense - this.playerArmorPenetration),
-          hit.damageType
-        );
-        this.applyCalculatedHit(
-          mitigatedDamage,
-          hit.isCrit,
-          hit.damageType,
-          hit.knockbackDirX * hit.knockbackStrength * 3,
-          -25,
-          hit.statusEffectId ?? undefined,
-          hit.statusDurationMs,
-          hit.statusPower,
-          hit.secondaryStatusEffectId ?? undefined,
-          hit.secondaryStatusDurationMs,
-          hit.secondaryStatusPower
-        );
+        this.handleProjectileHitOnSegment(hit, 0);
       },
     };
+  }
+
+  /**
+   * Returns projectile hit targets for all articulated segments (Head, Body, Tail)
+   * so arrows, spells, and boomerangs damage multi-segment bosses anywhere along their body.
+   */
+  public getHitTargets(): ProjectileHitTarget[] {
+    if (!this.active || !this.bossData || this.hp <= 0) {
+      return [];
+    }
+    if (this.segments.length <= 1) {
+      const single = this.getHitTarget();
+      return single ? [single] : [];
+    }
+    const bossId = this.bossData.id;
+    return this.segments.map((seg) => ({
+      id: `boss_${bossId}_seg_${seg.index}`,
+      x: seg.x,
+      y: seg.y,
+      radiusPx: seg.radiusPx + 5,
+      onProjectileHit: (hit: ProjectileTargetHit) => {
+        this.handleProjectileHitOnSegment(hit, seg.index);
+      },
+    }));
   }
 
   public getActiveArenaPushVx(): number {
@@ -773,6 +909,11 @@ export class BossEntity {
   }
 
   public spawn(boss: BossData, tileX: number, tileY: number): void {
+    // Guarantee zero leftover visuals/hazards from any previous boss before spawning
+    if (this.active || this.fantasticRenderer.getLiveVisualCount() > 0) {
+      this.despawn('new_spawn');
+    }
+
     const scaled = applyDifficultyToBossStats(
       {
         maxHealth: boss.stats.maxHealth,
@@ -804,7 +945,7 @@ export class BossEntity {
     this.sprite.setTexture(initialTex);
     this.sprite.clearTint();
     this.sprite.setScale(1, 1);
-    this.sprite.setVisible(true);
+    this.sprite.setVisible(false);
 
     this.body = {
       x: tileX * TILE_SIZE + TILE_SIZE / 2 - BOSS_WIDTH_PX / 2,
@@ -818,6 +959,7 @@ export class BossEntity {
 
     this.facing = -1;
     this.hurtFlashMs = 0;
+    this.customSheetHurtFlashMs = 0;
     this.phaseFlashMs = 350;
     this.contactCooldownMs = 600;
     this.attackCooldownMs = 1100;
@@ -853,11 +995,70 @@ export class BossEntity {
     this.lastReactionMs = 0;
     this.statusManager.clear();
 
-    const initialMode = this.currentPhase?.movementModeOverride ?? boss.movementMode ?? 'ground';
-    const isAerial = initialMode === 'flying' || initialMode === 'glide_dive';
-    if (isAerial) {
+    const profile = getBossFantasticProfile(boss.id);
+    this.fantasticProfile = profile;
+    const isAerialOrBurrow = profile.flies || profile.burrows;
+    if (profile.flies) {
+      this.body.y = Math.max(TILE_SIZE * 2, this.body.y - 64);
+    } else if (profile.burrows) {
+      this.body.y = this.body.y + 42;
+    } else if (isAerialOrBurrow) {
       this.body.y = Math.max(TILE_SIZE * 2, this.body.y - 36);
     }
+
+    const startCx = this.body.x + this.body.width / 2;
+    const startCy = this.body.y + this.body.height / 2;
+    this.archetypeAiState = createBossArchetypeAiState(profile, startCx, startCy);
+    this.segments = createSegmentChain(
+      startCx,
+      startCy,
+      profile.segmentCount,
+      profile.followDistancePx,
+      profile.baseRadiusPx
+    );
+    this.toxicSporeZones.length = 0;
+    this.roamingTornadoes.length = 0;
+    this.obeliskLaserHazards.length = 0;
+    this.sandstormVortices.length = 0;
+    this.abyssBlackHoles.length = 0;
+    this.abyssSpinningLasers.length = 0;
+
+    this.sporeZoneGraphics.clear();
+    this.sporeZoneGraphics.setVisible(true);
+    this.bossVfxFactory.clearAll();
+    this.bossVfxFactory.setActiveBossId(boss.id);
+    this.bossVfxFactory.setVisible(true);
+
+    this.activeSpawnGeneration = this.lifecycleRegistry.registerBossSpawn(
+      boss.id,
+      ['rig_container', 'telegraph_gfx', 'vfx_gfx', 'spore_gfx'],
+      this.segments.length
+    );
+
+    this.sprite.setVisible(false);
+    this.fantasticRenderer.setVisible(true);
+    try {
+      this.fantasticRenderer.render({
+        profile,
+        aiState: this.archetypeAiState,
+        segments: this.segments,
+        x: startCx,
+        y: startCy,
+        bodyHeight: this.body.height,
+        isEnraged: false,
+        isHurtFlashing: false,
+        visible: true,
+        hpRatio: 1,
+        attackPoseActive: false,
+      });
+    } catch (err: unknown) {
+      console.error(`[BossEntity] Safe spawn render guard caught error for "${boss.id}":`, err);
+    }
+    this.lifecycleRegistry.syncRuntimeCounts({
+      segments: this.segments.length,
+      hazards: 0,
+      projectiles: 0,
+    });
 
     this.telegraphGraphics.clear();
     this.telegraphGraphics.setVisible(true);
@@ -865,7 +1066,47 @@ export class BossEntity {
     this.syncSpritePosition();
   }
 
-  public despawn(): void {
+  /**
+   * Hard-cleans every visual container, sprite, wing/limb layer, telegraph, hazard graphics,
+   * and VFX layer belonging to the boss so ZERO frozen ghost layers can ever linger.
+   */
+  public cleanupBossVisuals(): void {
+    this.sprite.setVisible(false);
+    this.fantasticRenderer.clear();
+    this.fantasticRenderer.setVisible(false);
+    this.bossVfxFactory.setActiveBossId(null);
+    this.bossVfxFactory.clearAll();
+    this.bossVfxFactory.setVisible(false);
+    this.sporeZoneGraphics.clear();
+    this.sporeZoneGraphics.setVisible(false);
+    this.telegraphGraphics.clear();
+    this.telegraphGraphics.setVisible(false);
+    this.warningText.setVisible(false);
+  }
+
+  /**
+   * Per-frame safety invariant called when no boss is active: guarantees that if any
+   * visual object or effect somehow stayed visible, it is wiped immediately.
+   */
+  public ensureCleanedWhenInactive(): void {
+    if (this.active) return;
+    if (
+      this.fantasticRenderer.getLiveVisualCount() > 0 ||
+      this.bossVfxFactory.getActiveEffectCount() > 0 ||
+      this.sprite.visible ||
+      this.sporeZoneGraphics.visible ||
+      this.telegraphGraphics.visible ||
+      this.warningText.visible
+    ) {
+      this.cleanupBossVisuals();
+    }
+  }
+
+  public getLifecycleSnapshot(): BossLifecycleSnapshot {
+    return this.lifecycleRegistry.getSnapshot();
+  }
+
+  public despawn(trigger: BossDespawnTrigger = 'world_reset'): BossDespawnReport {
     this.active = false;
     this.bossData = null;
     this.currentPhase = null;
@@ -873,12 +1114,13 @@ export class BossEntity {
     this.maxHp = 0;
     this.pendingAttack = null;
     this.activeImpactFx = null;
-    this.lavaPools.length = 0;
     this.activeArenaPushVx = 0;
     this.bossAnimFrameSet = null;
     this.lastBossAnimFrame = 0;
     this.lastBossEnraged = false;
     this.attackPoseMs = 0;
+    this.hurtFlashMs = 0;
+    this.customSheetHurtFlashMs = 0;
     this.supercellStrikeCooldownMs = 0;
     this.supercellTelegraph = null;
     this.phaseTransitionArmorMs = 0;
@@ -888,11 +1130,27 @@ export class BossEntity {
     this.oneWayRunMs = 0;
     this.interceptCooldownMs = 0;
     this.lastReactionMs = 0;
+    this.fantasticProfile = null;
+    this.archetypeAiState = null;
     this.statusManager.clear();
-    this.sprite.setVisible(false);
-    this.telegraphGraphics.clear();
-    this.telegraphGraphics.setVisible(false);
-    this.warningText.setVisible(false);
+
+    const report = this.lifecycleRegistry.despawnAllBosses(trigger, {
+      destroyRigAndVisuals: () => {
+        this.segments = [];
+        this.cleanupBossVisuals();
+      },
+      clearHazards: () => {
+        this.lavaPools.length = 0;
+        this.toxicSporeZones.length = 0;
+        this.roamingTornadoes.length = 0;
+        this.obeliskLaserHazards.length = 0;
+        this.sandstormVortices.length = 0;
+        this.abyssBlackHoles.length = 0;
+        this.abyssSpinningLasers.length = 0;
+      },
+      clearBossProjectiles: () => this.callbacks.onClearBossProjectiles?.() ?? 0,
+    });
+    return report;
   }
 
   public update(
@@ -900,10 +1158,20 @@ export class BossEntity {
     world: WorldData,
     playerCenterX: number,
     playerCenterY: number,
-    playerAlive: boolean
+    playerAlive: boolean,
+    playerIframeMs: number = 0
   ): boolean {
     if (!this.active || !this.bossData || !this.currentPhase) {
+      this.ensureCleanedWhenInactive();
       return false;
+    }
+
+    const currentBossId = this.bossData.id;
+    const spawnGen = this.activeSpawnGeneration;
+    try {
+      this.bossVfxFactory.update(dtMs);
+    } catch (err: unknown) {
+      console.error(`[BossEntity] Safe BossVfxFactory update guard for "${currentBossId}":`, err);
     }
 
     const dtSec = Math.min(0.05, Math.max(0.001, dtMs / 1000));
@@ -912,6 +1180,9 @@ export class BossEntity {
 
     if (this.hurtFlashMs > 0) {
       this.hurtFlashMs = Math.max(0, this.hurtFlashMs - dtMs);
+    }
+    if (this.customSheetHurtFlashMs > 0) {
+      this.customSheetHurtFlashMs = Math.max(0, this.customSheetHurtFlashMs - dtMs);
     }
     if (this.phaseFlashMs > 0) {
       this.phaseFlashMs = Math.max(0, this.phaseFlashMs - dtMs);
@@ -1006,337 +1277,1677 @@ export class BossEntity {
     const isHighTierBoss = this.bossData.tier !== 'starter';
     const currentDistToPlayer = Math.hypot(playerCenterX - bossCenterX, playerCenterY - bossCenterY);
 
-    // v3.7.3 Anti-Runaway Intercept: cut off players running continuously in one direction >= 1.0s
-    if (
-      playerAlive &&
-      !stunned &&
-      runTrack.shouldIntercept &&
-      runTrack.runDir !== 0 &&
-      this.interceptCooldownMs <= 0 &&
-      currentDistToPlayer > 110
-    ) {
-      const intercept = computeBossInterceptTarget({
-        playerX: playerCenterX,
-        playerY: playerCenterY,
-        runDir: runTrack.runDir,
-        isHighTierTeleportBoss: isHighTierBoss,
-        worldWidthPx: world.width * TILE_SIZE,
-        urgencyRatio: Math.min(1, (currentDistToPlayer - 110) / 220),
-      });
-      this.interceptCooldownMs = isHighTierBoss ? 4400 : 5000;
-      this.oneWayRunMs = 0;
-      this.pendingAttack = null;
-      this.attackCooldownMs = Math.min(this.attackCooldownMs, 340);
-      if (intercept.mode === 'teleport_intercept') {
-        this.combatVfxPool?.spawnShockwaveRing(
-          bossCenterX,
-          bossCenterY,
-          44,
-          0xc084fc,
-          0xfef08a,
-          true,
-          260
+    // v4.7.0 Fantastic Boss 6-Archetype State Machine, Articulated Segments & Contact Damage
+    if (this.fantasticProfile && this.archetypeAiState) {
+      const profile = this.fantasticProfile;
+      const ai = this.archetypeAiState;
+      const hpRatio = this.maxHp > 0 ? this.hp / this.maxHp : 0;
+      const surfaceY = this.findGroundSurfaceY(world, bossCenterX, playerCenterY);
+      const isEnraged =
+        (this.currentPhase?.phaseNumber ?? 1) >= 2 ||
+        hpRatio <= profile.phase2ThresholdRatio ||
+        ai.phase2Triggered;
+
+      if (!stunned && playerAlive) {
+        const step = stepBossArchetypeAi({
+          state: ai,
+          profile,
+          x: bossCenterX,
+          y: bossCenterY,
+          playerX: playerCenterX,
+          playerY: playerCenterY,
+          hpRatio,
+          isGrounded: this.body.grounded,
+          surfaceY,
+          dtMs,
+          segments: this.segments,
+        });
+
+        this.facing = step.facing;
+        this.body.vx = step.vx * this.statusManager.getMoveSpeedMultiplier();
+        this.body.vy = step.vy;
+
+        if (profile.ignoreSolidCollision || ai.dashActive) {
+          const clampedX = Math.max(
+            TILE_SIZE * 2,
+            Math.min((world.width - 3) * TILE_SIZE, step.nextX - this.body.width / 2)
+          );
+          const clampedY = Math.max(
+            TILE_SIZE * 2,
+            Math.min((world.height - 3) * TILE_SIZE, step.nextY - this.body.height / 2)
+          );
+          this.body.x = clampedX;
+          this.body.y = clampedY;
+          this.body.grounded = false;
+        } else {
+          const col = moveBodyWithTileCollision(world, this.body, dtSec);
+          this.lastHitWall = col.hitWall;
+          // Auto-hop over 1-2 tile ledges when grounded boss hits a wall
+          if (col.hitWall && this.body.grounded) {
+            this.body.vy = -340;
+            this.body.grounded = false;
+          }
+        }
+
+        const newCx = this.body.x + this.body.width / 2;
+        const newCy = this.body.y + this.body.height / 2;
+        stepSegmentChain(
+          this.segments,
+          newCx,
+          newCy,
+          step.headingRad,
+          profile.followDistancePx,
+          dtMs
         );
-        const destGroundY = isAerial
-          ? Math.max(TILE_SIZE * 2 + 24, playerCenterY - 46)
-          : this.findGroundSurfaceY(world, intercept.targetX, playerCenterY);
-        this.body.x = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.width - 3) * TILE_SIZE, intercept.targetX - this.body.width / 2)
+
+        for (const ev of step.events) {
+          this.executeFantasticArchetypeEvent(ev, world, playerCenterX, playerCenterY, playerAlive);
+          stateDirty = true;
+          // CRITICAL GHOST-BOSS GUARD: event hit may have killed player & despawned boss synchronously!
+          if (!this.active || !this.lifecycleRegistry.canRenderFrame(currentBossId, spawnGen)) {
+            this.cleanupBossVisuals();
+            return true;
+          }
+        }
+      } else {
+        const curCx = this.body.x + this.body.width / 2;
+        const curCy = this.body.y + this.body.height / 2;
+        stepSegmentChain(
+          this.segments,
+          curCx,
+          curCy,
+          ai.headingRad,
+          profile.followDistancePx,
+          dtMs
         );
-        this.body.y = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.height - 3) * TILE_SIZE, destGroundY - (isAerial ? 0 : this.body.height))
-        );
+      }
+
+      // Step Phase 2 Arena Effects & Live Pixel Boss Hazards
+      this.updateArenaEffects(dtMs, world, playerCenterX, playerCenterY, playerAlive);
+      if (!this.active || !this.lifecycleRegistry.canRenderFrame(currentBossId, spawnGen)) {
+        this.cleanupBossVisuals();
+        return true;
+      }
+      this.updateToxicSporeZones(dtMs, playerCenterX, playerCenterY, playerAlive);
+      if (!this.active || !this.lifecycleRegistry.canRenderFrame(currentBossId, spawnGen)) {
+        this.cleanupBossVisuals();
+        return true;
+      }
+
+      // Terraria-style instant contact damage across ALL segments (Head 1.35x, Body 1.0x, Tail 0.8x)
+      if (playerAlive && !stunned) {
+        const contact = resolveBossContactCollision({
+          segments: this.segments,
+          playerX: playerCenterX,
+          playerY: playerCenterY,
+          playerRadiusPx: 11,
+          baseContactDamage: Math.max(profile.contactDamageBase, Math.round(this.scaledPhysicalDamage)),
+          phaseEnraged: isEnraged,
+          playerIframeMs,
+        });
+        if (contact.hit && this.bossData) {
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: profile.fantasticName,
+            attackId: 'contact',
+            damage: contact.damage,
+            damageType: 'physical',
+            unblockable: false,
+            knockbackX: contact.knockbackX,
+            knockbackY: contact.knockbackY,
+          });
+        }
+      }
+
+      // CRITICAL GHOST-BOSS GUARD: NEVER render after synchronous despawn triggered by player death!
+      if (
+        !this.active ||
+        !this.bossData ||
+        !this.fantasticProfile ||
+        !this.lifecycleRegistry.canRenderFrame(currentBossId, spawnGen)
+      ) {
+        this.cleanupBossVisuals();
+        return true;
+      }
+
+      // Sanitize physics coordinates against NaN before rig render
+      if (!Number.isFinite(this.body.x) || !Number.isFinite(this.body.y)) {
+        this.body.x = Number.isFinite(playerCenterX) ? playerCenterX - this.body.width / 2 : 0;
+        this.body.y = Number.isFinite(playerCenterY) ? playerCenterY - 96 : 0;
         this.body.vx = 0;
         this.body.vy = 0;
-        this.facing = playerCenterX >= this.body.x + this.body.width / 2 ? 1 : -1;
-        this.combatVfxPool?.spawnShockwaveRing(
-          this.body.x + this.body.width / 2,
-          this.body.y + this.body.height / 2,
-          56,
-          0xef4444,
-          0xfef08a,
-          true,
-          300
-        );
-        this.spawnFloatingText('ÖNÜNÜ KESTİ!', '#fca5a5');
-      } else {
-        const dashDir = intercept.targetX >= bossCenterX ? 1 : -1;
-        const dashDist = Math.abs(intercept.targetX - bossCenterX);
-        this.body.vx = dashDir * Math.max(330, Math.min(480, dashDist * 2.5));
-        this.body.vy = -175;
-        this.body.grounded = false;
-        this.lungePhaseMs = 460;
-        this.facing = dashDir;
-        this.combatVfxPool?.spawnShockwaveRing(
-          bossCenterX,
-          bossCenterY,
-          44,
-          0xf97316,
-          0xfef08a,
-          false,
-          240
-        );
-        this.spawnFloatingText('ATILIM!', '#fdba74');
       }
-      stateDirty = true;
-    }
 
-    // Movement: aerial hovering/gliding vs smart ground pursuit + terrain phasing
-    if (isAerial) {
-      const canPhaseTerrain =
-        this.bossData.id === 'void_eye_devourer' ||
-        ((this.bossData.id === 'crimson_pharaoh' || this.bossData.id === 'abyss_sovereign') &&
-          this.lungePhaseMs > 0);
-      this.phaseThroughTerrain = canPhaseTerrain && this.lungePhaseMs > 0;
-      this.stallTimeMs = 0;
-      if (stunned) {
-        this.body.vx *= 0.85;
-        this.body.vy *= 0.85;
-      } else if (this.pendingAttack) {
-        this.body.vx *= 0.82;
-        this.body.vy *= 0.82;
-      } else if (this.lungePhaseMs > 0) {
-        // Maintain high-speed intercept dash velocity while phasing through blocks
-        this.body.vx *= 0.985;
-        this.body.vy *= 0.96;
-      } else if (playerAlive) {
-        const hoverHeight = mode === 'flying' ? 58 : 34;
-        const bobOffset = Math.sin(this.animTimeMs * 0.0032) * (mode === 'flying' ? 14 : 9);
-        const desiredDistX = mode === 'flying' ? 62 : 48;
-        const targetX = playerCenterX - this.facing * desiredDistX;
-        const targetY = playerCenterY - hoverHeight + bobOffset;
-        const toX = targetX - bossCenterX;
-        const toY = targetY - bossCenterY;
-        const catchup = computeBossCatchupMultiplier(currentDistToPlayer, isHighTierBoss);
-        const maxSpeed = this.bossData.stats.moveSpeed * speedMult * catchup;
-        const desiredVx = Math.max(-maxSpeed, Math.min(maxSpeed, toX * 2.6));
-        const desiredVy = Math.max(-maxSpeed * 0.88, Math.min(maxSpeed * 0.88, toY * 2.6));
-        this.body.vx += (desiredVx - this.body.vx) * Math.min(1, dtSec * 7.5);
-        this.body.vy += (desiredVy - this.body.vy) * Math.min(1, dtSec * 7.5);
-      } else {
-        this.body.vx *= 0.85;
-        this.body.vy *= 0.85;
+      const finalCx = this.body.x + this.body.width / 2;
+      const finalCy = this.body.y + this.body.height / 2;
+
+      // Crisp 1:1 pixel flame trail during Phoenix swoop dive
+      if (
+        profile.archetype === 'phoenix' &&
+        ai.swoopActive &&
+        Math.floor(this.animTimeMs / 48) !== Math.floor((this.animTimeMs - dtMs) / 48)
+      ) {
+        this.bossVfxFactory.spawnPixelSparks(finalCx, finalCy, 4, 0xf97316, 75);
+        this.bossVfxFactory.spawnPixelSparks(finalCx, finalCy, 2, 0xfef08a, 55);
       }
-      if (canPhaseTerrain) {
-        this.body.x = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.width - 3) * TILE_SIZE, this.body.x + this.body.vx * dtSec)
-        );
-        this.body.y = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.height - 3) * TILE_SIZE, this.body.y + this.body.vy * dtSec)
-        );
-        this.body.grounded = false;
-      } else {
-        moveBodyWithTileCollision(world, this.body, dtSec);
-      }
-    } else {
-      const nav = resolveBossNavigation({
-        bossX: bossCenterX,
-        bossY: bossCenterY,
-        playerX: playerCenterX,
-        playerY: playerCenterY,
-        hitWall: this.lastHitWall,
-        grounded: this.body.grounded,
-        stunned,
-        isPendingAttack: this.pendingAttack !== null,
-        isAerial: false,
-        moveSpeedPx: this.bossData.stats.moveSpeed,
-        speedMultiplier: speedMult,
-        stallTimeMs: this.stallTimeMs,
-        phaseThroughTerrain: this.phaseThroughTerrain,
-        lastProgressDistPx: this.lastProgressDistPx,
-        dtMs,
-        isHighTierBoss,
-      });
-      this.stallTimeMs = nav.nextStallTimeMs;
-      this.phaseThroughTerrain = nav.nextPhaseThroughTerrain;
-      this.lastProgressDistPx = nav.nextLastProgressDistPx;
 
-      const ghostMove = (nav.ignoreSolidCollision || this.lungePhaseMs > 0) && playerAlive && !stunned;
-      if (nav.ignoreSolidCollision && nav.targetVy !== null && playerAlive && !stunned) {
-        this.body.vx += (nav.targetVx - this.body.vx) * Math.min(1, dtSec * 7);
-        this.body.vy += (nav.targetVy - this.body.vy) * Math.min(1, dtSec * 7);
-        this.body.x = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.width - 3) * TILE_SIZE, this.body.x + this.body.vx * dtSec)
-        );
-        this.body.y = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.height - 3) * TILE_SIZE, this.body.y + this.body.vy * dtSec)
-        );
-        this.body.grounded = false;
-        this.lastHitWall = false;
-      } else if (ghostMove && this.lungePhaseMs > 0) {
-        this.body.x = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.width - 3) * TILE_SIZE, this.body.x + this.body.vx * dtSec)
-        );
-        this.body.vy = Math.min(BOSS_MAX_FALL_PX, this.body.vy + BOSS_GRAVITY_PX * 0.55 * dtSec);
-        this.body.y = Math.max(
-          TILE_SIZE * 2,
-          Math.min((world.height - 3) * TILE_SIZE, this.body.y + this.body.vy * dtSec)
-        );
-        this.lastHitWall = false;
-      } else {
-        if (stunned) {
-          this.body.vx *= 0.8;
-        } else if (this.pendingAttack) {
-          this.body.vx *= 0.72;
-        } else if (playerAlive) {
-          this.body.vx += (nav.targetVx - this.body.vx) * Math.min(1, dtSec * 8);
-        } else {
-          this.body.vx *= 0.8;
-        }
-
-        // Gravity & tile collision
-        this.body.vy = Math.min(BOSS_MAX_FALL_PX, this.body.vy + BOSS_GRAVITY_PX * dtSec);
-        const col = moveBodyWithTileCollision(world, this.body, dtSec);
-        this.lastHitWall = col.hitWall;
-        if (nav.shouldHighJump && this.body.grounded) {
-          this.body.vy = BOSS_JUMP_VEL_PX;
-          this.body.grounded = false;
-        }
-      }
-    }
-
-    // Visual translucency cue while ghost-phasing through solid terrain
-    this.sprite.setAlpha(this.phaseThroughTerrain ? 0.62 : 1);
-
-    // Step Phase 2 Arena Effects (lava hazards, water currents, shifting winds)
-    this.updateArenaEffects(dtMs, world, playerCenterX, playerCenterY, playerAlive);
-
-    // Active impact FX timer
-    if (this.activeImpactFx) {
-      this.activeImpactFx.remainingMs -= dtMs;
-      if (this.activeImpactFx.remainingMs <= 0) {
-        this.activeImpactFx = null;
-      }
-    }
-
-    // Telegraph & Attack state machine
-    if (!stunned && playerAlive) {
-      if (this.pendingAttack) {
-        this.pendingAttack.elapsedMs += dtMs;
-        if (this.pendingAttack.elapsedMs >= this.pendingAttack.durationMs) {
-          const completed = this.pendingAttack;
-          this.pendingAttack = null;
-          this.executePendingAttack(completed, world, playerCenterX, playerCenterY);
-          const meta = ATTACK_META[completed.id];
-          if (completed.id === 'boss_lunge' && this.chainedLungesRemaining > 0) {
-            this.chainedLungesRemaining -= 1;
-            const aimDir: -1 | 1 = playerCenterX >= bossCenterX ? 1 : -1;
-            this.pendingAttack = {
-              id: 'boss_lunge',
-              label: 'Zincir Atılım!',
-              unblockable: false,
-              elapsedMs: 0,
-              durationMs: 420,
-              pillarPositions: [],
-              targetX: playerCenterX + this.playerVxEst * 0.25,
-              targetY: playerCenterY,
-              aimDir,
-            };
-          } else if (completed.id === 'void_blink_intercept' && this.chainedLungesRemaining > 0) {
-            this.chainedLungesRemaining -= 1;
-            const aimDir: -1 | 1 = playerCenterX >= bossCenterX ? 1 : -1;
-            const nextBlink = computeVoidBlinkInterceptPos(
-              playerCenterX,
-              playerCenterY,
-              this.playerVxEst,
-              aimDir,
-              world.width * TILE_SIZE,
-              world.height * TILE_SIZE
-            );
-            this.pendingAttack = {
-              id: 'void_blink_intercept',
-              label: 'Çift Astral Sıçrama!',
-              unblockable: false,
-              elapsedMs: 0,
-              durationMs: 340,
-              pillarPositions: [],
-              targetX: nextBlink.x,
-              targetY: nextBlink.y,
-              aimDir,
-            };
-          } else if (completed.id === 'pharaoh_chain_dash' && this.chainedLungesRemaining > 0) {
-            this.chainedLungesRemaining -= 1;
-            const aimDir: -1 | 1 = playerCenterX >= bossCenterX ? 1 : -1;
-            this.pendingAttack = {
-              id: 'pharaoh_chain_dash',
-              label: 'Zincir Güneş Hücumu!',
-              unblockable: false,
-              elapsedMs: 0,
-              durationMs: 350,
-              pillarPositions: [],
-              targetX: playerCenterX + this.playerVxEst * 0.3,
-              targetY: playerCenterY - 8,
-              aimDir,
-            };
-          } else {
-            this.attackCooldownMs = Math.max(
-              580,
-              Math.round(
-                meta.baseCooldownMs *
-                  enrage.cooldownMultiplier *
-                  this.difficultyCooldownMult
-              )
-            );
-          }
-          stateDirty = true;
-        }
-      } else {
-        this.attackCooldownMs -= dtMs;
-        if (this.attackCooldownMs <= 0) {
-          this.beginNextTelegraph(world, playerCenterX, playerCenterY);
-          stateDirty = true;
-        }
-      }
-    }
-
-    // Contact damage if player walks directly into boss body (Terraria-level threat)
-    if (playerAlive && this.contactCooldownMs <= 0 && !stunned) {
-      const distToPlayer = Math.hypot(playerCenterX - bossCenterX, playerCenterY - bossCenterY);
-      if (distToPlayer <= 28) {
-        const hit = this.callbacks.onBossHitPlayer({
-          bossId: this.bossData.id,
-          bossName: this.bossData.name,
-          attackId: 'contact',
-          damage: Math.round(this.scaledPhysicalDamage * 1.0),
-          damageType: 'physical',
-          unblockable: false,
-          knockbackX: (playerCenterX >= bossCenterX ? 1 : -1) * 195,
-          knockbackY: -135,
+      this.sprite.setVisible(false);
+      try {
+        this.fantasticRenderer.render({
+          profile,
+          aiState: ai,
+          segments: this.segments,
+          x: finalCx,
+          y: finalCy,
+          bodyHeight: this.body.height,
+          isEnraged,
+          isHurtFlashing: this.hurtFlashMs > 0 || this.customSheetHurtFlashMs > 0,
+          visible: true,
+          playerX: playerCenterX,
+          hpRatio,
+          attackPoseActive: this.attackPoseMs > 0,
+          dtMs,
         });
-        if (hit) {
-          this.contactCooldownMs = 820;
-        }
+      } catch (err: unknown) {
+        console.error(`[BossEntity] Safe frame render guard for "${currentBossId}":`, err);
       }
-    }
 
-    if (this.bossAnimFrameSet) {
-      const nextFrame = resolveBossAnimFrame4({
-        isTelegraphing: this.pendingAttack !== null,
-        isAttacking: this.attackPoseMs > 0,
-        elapsedMs: this.animTimeMs,
+      const activeHazards =
+        this.lavaPools.length +
+        this.toxicSporeZones.length +
+        this.roamingTornadoes.length +
+        this.obeliskLaserHazards.length +
+        this.sandstormVortices.length +
+        this.abyssBlackHoles.length +
+        this.abyssSpinningLasers.length;
+      this.lifecycleRegistry.syncRuntimeCounts({
+        segments: this.segments.length,
+        hazards: activeHazards,
+        projectiles: 0,
       });
-      const isEnraged = (this.currentPhase?.phaseNumber ?? 1) >= 2;
-      if (nextFrame !== this.lastBossAnimFrame || isEnraged !== this.lastBossEnraged) {
-        this.lastBossAnimFrame = nextFrame;
-        this.lastBossEnraged = isEnraged;
-        const activeFrames = isEnraged
-          ? this.bossAnimFrameSet.enraged
-          : this.bossAnimFrameSet.normal;
-        this.sprite.setTexture(activeFrames[nextFrame]);
-      }
+
+      this.syncSpritePosition();
+      this.renderTelegraphsAndEffects();
+      return stateDirty;
     }
 
+    // Legacy fallback (unreachable when fantasticProfile is active)
     this.syncSpritePosition();
     this.updateVisualTints();
     this.renderTelegraphsAndEffects();
     return stateDirty;
+  }
+
+  public spawnCustomImpactVfx(
+    x: number,
+    y: number,
+    _frameIndex: number,
+    displayPx: number
+  ): void {
+    this.bossVfxFactory.spawnPixelExplosionRing(
+      x,
+      y,
+      Math.max(32, Math.round(displayPx * 0.55)),
+      0x38bdf8,
+      0xfef08a,
+      280
+    );
+  }
+
+  private executeFantasticArchetypeEvent(
+    ev: BossArchetypeActionEvent,
+    world: WorldData,
+    playerCenterX: number,
+    playerCenterY: number,
+    playerAlive: boolean
+  ): void {
+    if (!this.bossData || !this.fantasticProfile) return;
+    const bossDisplayName = this.fantasticProfile.fantasticName;
+    const baseDmg = Math.max(this.scaledElementalDamage, this.fantasticProfile.contactDamageBase);
+
+    switch (ev.type) {
+      case 'camera_shake':
+        this.scene.cameras?.main?.shake(ev.durationMs, ev.intensity);
+        break;
+      case 'slam_shockwave':
+        soundEngine.playSfx('event_horn');
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.x,
+          ev.y - 4,
+          Math.min(115, ev.radiusPx),
+          0x0ea5e9,
+          0xe0f2fe,
+          340
+        );
+        this.bossVfxFactory.spawnCrystalPillar(
+          ev.x - 42,
+          ev.y,
+          38,
+          0x0ea5e9,
+          0xe0f2fe,
+          0x0a2540,
+          340,
+          14
+        );
+        this.bossVfxFactory.spawnCrystalPillar(
+          ev.x + 42,
+          ev.y,
+          38,
+          0x0ea5e9,
+          0xe0f2fe,
+          0x0a2540,
+          340,
+          14
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.x, ev.y - 8, 16, 0x7dd3fc, 125);
+        if (playerAlive && Math.hypot(playerCenterX - ev.x, playerCenterY - ev.y) <= ev.radiusPx) {
+          const dir = playerCenterX >= ev.x ? 1 : -1;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: bossDisplayName,
+            attackId: 'earth_slam',
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'water',
+            unblockable: false,
+            knockbackX: dir * 280,
+            knockbackY: -240,
+          });
+        }
+        break;
+      case 'spawn_slimes':
+        this.bossVfxFactory.spawnPixelSparks(ev.x, ev.y - 6, 10, 0x5eead4, 95);
+        if (this.callbacks.canSummonMinions()) {
+          const baseTx = Math.floor(ev.x / TILE_SIZE);
+          const baseTy = Math.floor(ev.y / TILE_SIZE);
+          const positions: Array<{ readonly tileX: number; readonly tileY: number }> = [];
+          for (let i = 0; i < ev.count; i += 1) {
+            const offset = i === 0 ? -3 : 3;
+            positions.push({
+              tileX: Math.max(3, Math.min(world.width - 4, baseTx + offset)),
+              tileY: Math.max(3, Math.min(world.height - 4, baseTy - 1)),
+            });
+          }
+          this.callbacks.onSummonMinions(positions, ev.count);
+        }
+        break;
+      case 'root_spikes':
+        soundEngine.playSfx('event_horn');
+        for (const m of ev.markers) {
+          this.bossVfxFactory.spawnCrystalPillar(
+            m.x,
+            m.y,
+            56,
+            0x6b3a18,
+            0xa3e635,
+            0x241207,
+            460,
+            Math.max(12, Math.round(m.widthPx * 0.65))
+          );
+          this.bossVfxFactory.spawnPixelSparks(m.x, m.y - 16, 7, 0x84cc16, 95);
+          if (
+            playerAlive &&
+            Math.abs(playerCenterX - m.x) <= m.widthPx * 0.65 &&
+            Math.abs(playerCenterY - m.y) <= 58
+          ) {
+            const dir = playerCenterX >= m.x ? 1 : -1;
+            this.callbacks.onBossHitPlayer({
+              bossId: this.bossData.id,
+              bossName: bossDisplayName,
+              attackId: 'root_strike',
+              damage: Math.round(baseDmg * ev.damageMultiplier),
+              damageType: 'earth',
+              unblockable: false,
+              knockbackX: dir * 210,
+              knockbackY: -250,
+            });
+          }
+        }
+        break;
+      case 'rock_volley': {
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const spread = 0.24;
+        for (let i = 0; i < ev.count; i += 1) {
+          const offset = (i - (ev.count - 1) / 2) * spread;
+          const speed = 265 + Math.abs(offset) * 55;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'boulder',
+            x: ev.originX,
+            y: ev.originY,
+            vx: Math.cos(baseAngle + offset) * speed,
+            vy: Math.sin(baseAngle + offset) * speed - 95,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'earth',
+            isCrit: false,
+            label: 'Kaya Tohumu',
+            sourceName: bossDisplayName,
+            ttlSec: 2.6,
+            knockbackStrength: 24,
+          });
+        }
+        break;
+      }
+      case 'toxic_spore_zone':
+        this.toxicSporeZones.push({
+          x: ev.x,
+          y: ev.y,
+          radiusPx: ev.radiusPx,
+          remainingMs: ev.durationMs,
+          tickTimerMs: 250,
+          damagePerTick: ev.damagePerTick,
+        });
+        if (this.toxicSporeZones.length > 4) {
+          this.toxicSporeZones.shift();
+        }
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.x,
+          ev.y,
+          Math.min(88, ev.radiusPx),
+          0xa855f7,
+          0x84cc16,
+          340
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.x, ev.y - 6, 10, 0xa3e635, 90);
+        break;
+      case 'claw_shockwave': {
+        const angle = Math.atan2(ev.dirY, ev.dirX);
+        this.bossVfxFactory.spawnCrescentSlash(
+          ev.originX + ev.dirX * 22,
+          ev.originY + ev.dirY * 14,
+          angle,
+          36,
+          0x22d3ee,
+          0xfef08a,
+          240
+        );
+        this.bossVfxFactory.spawnPixelLightningArc(
+          ev.originX,
+          ev.originY,
+          ev.originX + ev.dirX * 115,
+          ev.originY + ev.dirY * 70,
+          0x38bdf8,
+          0xffffff,
+          210
+        );
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: 'storm_bolt',
+          x: ev.originX + ev.dirX * 18,
+          y: ev.originY + ev.dirY * 18,
+          vx: ev.dirX * 420,
+          vy: ev.dirY * 420,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+          damageType: 'lightning',
+          isCrit: false,
+          label: 'Pençe Şok Dalgası',
+          sourceName: bossDisplayName,
+          ttlSec: 1.5,
+          knockbackStrength: 28,
+        });
+        break;
+      }
+      case 'breach_debris':
+        this.bossVfxFactory.spawnPixelExplosionRing(ev.x, ev.y - 4, 68, 0xd97706, 0xfef08a, 300);
+        this.bossVfxFactory.spawnCrystalPillar(
+          ev.x - 18,
+          ev.y,
+          44,
+          0x784621,
+          0xefd0a8,
+          0x221409,
+          360,
+          13
+        );
+        this.bossVfxFactory.spawnCrystalPillar(
+          ev.x + 18,
+          ev.y,
+          44,
+          0x784621,
+          0xefd0a8,
+          0x221409,
+          360,
+          13
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.x, ev.y - 8, 16, 0xcf945d, 130);
+        for (let i = 0; i < ev.count; i += 1) {
+          const angle = -Math.PI * 0.85 + (i / Math.max(1, ev.count - 1)) * Math.PI * 0.7;
+          const speed = 220 + (i % 2) * 55;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'stone_bolt',
+            x: ev.x,
+            y: ev.y - 8,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 75,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'earth',
+            isCrit: false,
+            label: 'Kaya Şarapneli',
+            sourceName: bossDisplayName,
+            ttlSec: 2.1,
+            knockbackStrength: 20,
+            customVfxFrame: 9,
+            customDisplayPx: 52,
+            customGravityPx: 340,
+            customSpinRadPerSec: 9,
+          });
+        }
+        break;
+      case 'segment_projectiles':
+        for (const orig of ev.origins) {
+          const ang = Math.atan2(ev.targetY - orig.y, ev.targetX - orig.x);
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'magma_bolt',
+            x: orig.x,
+            y: orig.y,
+            vx: Math.cos(ang) * 280,
+            vy: Math.sin(ang) * 280,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'earth',
+            isCrit: false,
+            label: 'Zırh Çekirdeği',
+            sourceName: bossDisplayName,
+            ttlSec: 2.2,
+            knockbackStrength: 18,
+            customVfxFrame: 9,
+            customDisplayPx: 50,
+            customSpinRadPerSec: 8,
+          });
+        }
+        break;
+      case 'phoenix_dive_trail':
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: 'fireball',
+          x: ev.x,
+          y: ev.y,
+          vx: ev.vx,
+          vy: ev.vy + 22,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+          damageType: 'fire',
+          isCrit: false,
+          label: 'Alev İzi',
+          sourceName: bossDisplayName,
+          ttlSec: 0.65,
+          aoeRadiusPx: 0,
+          statusEffectId: 'burning',
+          statusDurationMs: 2000,
+          statusPower: 5,
+          knockbackStrength: 12,
+        });
+        break;
+      case 'phoenix_flame_sweep': {
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: 'wind_blade',
+          x: ev.originX + Math.cos(baseAngle) * 24,
+          y: ev.originY + Math.sin(baseAngle) * 24,
+          vx: Math.cos(baseAngle) * 355,
+          vy: Math.sin(baseAngle) * 355,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+          damageType: 'fire',
+          isCrit: false,
+          label: 'Alev Hilali',
+          sourceName: bossDisplayName,
+          ttlSec: 1.85,
+          aoeRadiusPx: 0,
+          statusEffectId: 'burning',
+          statusDurationMs: 2600,
+          statusPower: 7,
+          knockbackStrength: 24,
+        });
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: 'fireball',
+          x: ev.originX,
+          y: ev.originY,
+          vx: Math.cos(baseAngle) * 285,
+          vy: Math.sin(baseAngle) * 285,
+          damage: Math.round(baseDmg * ev.damageMultiplier * 0.9),
+          damageType: 'fire',
+          isCrit: false,
+          label: 'Anka Ateş Topu',
+          sourceName: bossDisplayName,
+          ttlSec: 2.0,
+          aoeRadiusPx: 0,
+          statusEffectId: 'burning',
+          statusDurationMs: 2600,
+          statusPower: 7,
+          knockbackStrength: 20,
+        });
+        break;
+      }
+      case 'feather_fan': {
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const step = 0.22;
+        this.bossVfxFactory.spawnCrescentSlash(
+          ev.originX,
+          ev.originY,
+          baseAngle,
+          38,
+          0xf97316,
+          0xfef08a,
+          240
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 10, 0xfacc15, 110);
+        for (let i = 0; i < ev.count; i += 1) {
+          const offset = (i - (ev.count - 1) / 2) * step;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'fireball',
+            x: ev.originX,
+            y: ev.originY,
+            vx: Math.cos(baseAngle + offset) * 320,
+            vy: Math.sin(baseAngle + offset) * 320,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'fire',
+            isCrit: false,
+            label: 'Ateş Tüyü',
+            sourceName: bossDisplayName,
+            ttlSec: 2.0,
+            aoeRadiusPx: 0,
+            statusEffectId: 'burning',
+            statusDurationMs: 2500,
+            statusPower: 6,
+            knockbackStrength: 18,
+          });
+        }
+        break;
+      }
+      case 'phoenix_rebirth_burst':
+        soundEngine.playSfx('event_horn');
+        this.spawnFloatingText('🔥 KÜLLERİNDEN DOĞUŞ!', '#fef08a');
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.x,
+          ev.y,
+          Math.min(130, ev.radiusPx),
+          0xf97316,
+          0xfef08a,
+          440
+        );
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.x,
+          ev.y,
+          Math.max(40, Math.round(ev.radiusPx * 0.55)),
+          0xef4444,
+          0xffffff,
+          320
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.x, ev.y, 18, 0xfef08a, 140);
+        if (playerAlive && Math.hypot(playerCenterX - ev.x, playerCenterY - ev.y) <= ev.radiusPx) {
+          const dir = playerCenterX >= ev.x ? 1 : -1;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: bossDisplayName,
+            attackId: 'flame_wave',
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'fire',
+            unblockable: true,
+            knockbackX: dir * 320,
+            knockbackY: -260,
+            statusEffectId: 'burning',
+            statusDurationMs: 3500,
+            statusPower: 8,
+          });
+        }
+        break;
+      case 'dragon_breath': {
+        const ang = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const elementSpec =
+          ev.element === 'fire'
+            ? {
+                kind: 'fireball' as const,
+                damageType: 'fire' as const,
+                label: 'Ateş Ejderha Nefesi',
+                statusEffectId: 'burning' as const,
+                statusDurationMs: 2400,
+                statusPower: 7,
+                vfxColor: 0xf97316,
+                vfxCore: 0xfef08a,
+              }
+            : ev.element === 'water'
+              ? {
+                  kind: 'water_bolt' as const,
+                  damageType: 'water' as const,
+                  label: 'Su Ejderha Nefesi',
+                  statusEffectId: 'chilled' as const,
+                  statusDurationMs: 2400,
+                  statusPower: 18,
+                  vfxColor: 0x0ea5e9,
+                  vfxCore: 0xe0f2fe,
+                }
+              : ev.element === 'earth'
+                ? {
+                    kind: 'stone_bolt' as const,
+                    damageType: 'earth' as const,
+                    label: 'Toprak Ejderha Nefesi',
+                    statusEffectId: 'slow' as const,
+                    statusDurationMs: 2100,
+                    statusPower: 20,
+                    vfxColor: 0x65a30d,
+                    vfxCore: 0xecfccb,
+                  }
+                : {
+                    kind: 'storm_bolt' as const,
+                    damageType: 'lightning' as const,
+                    label: 'Yıldırım Ejderha Nefesi',
+                    statusEffectId: 'shocked' as const,
+                    statusDurationMs: 2200,
+                    statusPower: 16,
+                    vfxColor: 0x38bdf8,
+                    vfxCore: 0xfef08a,
+                  };
+        this.bossVfxFactory.spawnCrescentSlash(
+          ev.originX + Math.cos(ang) * 14,
+          ev.originY + Math.sin(ang) * 14,
+          ang,
+          30,
+          elementSpec.vfxColor,
+          elementSpec.vfxCore,
+          190
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 7, elementSpec.vfxColor, 115);
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: elementSpec.kind,
+          x: ev.originX,
+          y: ev.originY,
+          vx: Math.cos(ang) * 355,
+          vy: Math.sin(ang) * 355,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+          damageType: elementSpec.damageType,
+          isCrit: false,
+          label: elementSpec.label,
+          sourceName: bossDisplayName,
+          ttlSec: 1.9,
+          statusEffectId: elementSpec.statusEffectId,
+          statusDurationMs: elementSpec.statusDurationMs,
+          statusPower: elementSpec.statusPower,
+          knockbackStrength: 22,
+        });
+        break;
+      }
+      case 'acorn_bombs': {
+        soundEngine.playSfx('event_horn');
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.originX,
+          ev.originY,
+          Math.max(36, Math.round(ev.blastRadiusPx * 0.72)),
+          0x65a30d,
+          0xfef08a,
+          280
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 12, 0xa3e635, 110);
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const spread = 0.24;
+        for (let i = 0; i < ev.count; i += 1) {
+          const offset = (i - (ev.count - 1) / 2) * spread;
+          const speed = 295 + Math.abs(offset) * 35;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'boulder',
+            x: ev.originX,
+            y: ev.originY,
+            vx: Math.cos(baseAngle + offset) * speed,
+            vy: Math.sin(baseAngle + offset) * speed - 30,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'earth',
+            isCrit: false,
+            label: 'Kök Dikeni Mermisi',
+            sourceName: bossDisplayName,
+            ttlSec: 2.3,
+            statusEffectId: 'poisoned',
+            statusDurationMs: 2000,
+            statusPower: 5,
+            knockbackStrength: 24,
+          });
+        }
+        break;
+      }
+      case 'griffin_lightning_spear': {
+        soundEngine.playSfx('event_horn');
+        const ang = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const speed = 470;
+        this.bossVfxFactory.spawnPixelLightningArc(
+          ev.originX,
+          ev.originY,
+          ev.originX + Math.cos(ang) * 90,
+          ev.originY + Math.sin(ang) * 90,
+          0x38bdf8,
+          0xf0f9ff,
+          240
+        );
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: 'storm_bolt',
+          x: ev.originX,
+          y: ev.originY,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+          damageType: 'lightning',
+          isCrit: false,
+          label: 'Şimşek Mızrağı',
+          sourceName: bossDisplayName,
+          ttlSec: 1.85,
+          statusEffectId: 'shocked',
+          statusDurationMs: 2200,
+          statusPower: 14,
+          knockbackStrength: 26,
+          onImpactCustomFrame: 1,
+          onImpactDisplayPx: 88,
+        });
+        break;
+      }
+      case 'griffin_claw_slash': {
+        const ang = Math.atan2(ev.dirY, ev.dirX);
+        this.bossVfxFactory.spawnCrescentSlash(
+          ev.originX,
+          ev.originY,
+          ang,
+          44,
+          0x38bdf8,
+          0xf0f9ff,
+          250
+        );
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: 'wind_blade',
+          x: ev.originX,
+          y: ev.originY,
+          vx: ev.dirX * 360,
+          vy: ev.dirY * 360,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+          damageType: 'lightning',
+          isCrit: false,
+          label: 'Yıldırım Pençesi',
+          sourceName: bossDisplayName,
+          ttlSec: 0.72,
+          statusEffectId: 'shocked',
+          statusDurationMs: 1800,
+          statusPower: 10,
+          knockbackStrength: 26,
+        });
+        break;
+      }
+      case 'roaming_tornado': {
+        soundEngine.playSfx('event_horn');
+        this.roamingTornadoes.push({
+          x: ev.originX,
+          y: ev.originY,
+          vx: (ev.dirX >= 0 ? 1 : -1) * 105,
+          pullRadiusPx: ev.pullRadiusPx,
+          remainingMs: ev.durationMs,
+          tickTimerMs: 180,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+        });
+        if (this.roamingTornadoes.length > 3) {
+          this.roamingTornadoes.shift();
+        }
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.originX,
+          ev.originY,
+          Math.round(ev.pullRadiusPx * 0.6),
+          0x38bdf8,
+          0xf8fafc,
+          300
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 10, 0xe0f2fe, 105);
+        break;
+      }
+      case 'wind_blades': {
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const step = 0.22;
+        this.bossVfxFactory.spawnCrescentSlash(
+          ev.originX + Math.cos(baseAngle) * 16,
+          ev.originY + Math.sin(baseAngle) * 16,
+          baseAngle,
+          42,
+          0x38bdf8,
+          0xf8fafc,
+          240
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 8, 0xe0f2fe, 105);
+        for (let i = 0; i < ev.count; i += 1) {
+          const offset = (i - (ev.count - 1) / 2) * step;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'wind_blade',
+            x: ev.originX,
+            y: ev.originY,
+            vx: Math.cos(baseAngle + offset) * 375,
+            vy: Math.sin(baseAngle + offset) * 375,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'air',
+            isCrit: false,
+            label: 'Fırtına Tüyü',
+            sourceName: bossDisplayName,
+            ttlSec: 1.9,
+            knockbackStrength: 22,
+          });
+        }
+        break;
+      }
+      case 'lava_fissure_wave': {
+        soundEngine.playSfx('event_horn');
+        for (const m of ev.markers) {
+          this.bossVfxFactory.spawnCrystalPillar(
+            m.x,
+            m.y,
+            58,
+            0xef4444,
+            0xfef08a,
+            0x2c0e08,
+            460,
+            Math.max(14, Math.round(m.widthPx * 0.72))
+          );
+          this.bossVfxFactory.spawnPixelExplosionRing(m.x, m.y - 8, 36, 0xf97316, 0xfef08a, 300);
+          this.bossVfxFactory.spawnPixelSparks(m.x, m.y - 16, 8, 0xfef08a, 115);
+          if (
+            playerAlive &&
+            Math.abs(playerCenterX - m.x) <= m.widthPx * 0.72 &&
+            Math.abs(playerCenterY - m.y) <= 68
+          ) {
+            const dir = playerCenterX >= m.x ? 1 : -1;
+            this.callbacks.onBossHitPlayer({
+              bossId: this.bossData.id,
+              bossName: bossDisplayName,
+              attackId: 'flame_wave',
+              damage: Math.round(baseDmg * ev.damageMultiplier),
+              damageType: 'fire',
+              unblockable: false,
+              knockbackX: dir * 235,
+              knockbackY: -255,
+              statusEffectId: 'burning',
+              statusDurationMs: 2800,
+              statusPower: 7,
+            });
+          }
+        }
+        break;
+      }
+      case 'ash_sword_dash': {
+        soundEngine.playSfx('event_horn');
+        const dir = ev.dirX >= 0 ? 1 : -1;
+        this.bossVfxFactory.spawnCrescentSlash(
+          ev.originX + dir * 24,
+          ev.originY,
+          dir > 0 ? 0 : Math.PI,
+          44,
+          0xf97316,
+          0xfef08a,
+          260
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 10, 0xfef08a, 110);
+        this.callbacks.onSpawnProjectile?.({
+          owner: 'enemy',
+          kind: 'fireball',
+          x: ev.originX + dir * 22,
+          y: ev.originY,
+          vx: dir * 430,
+          vy: 0,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+          damageType: 'fire',
+          isCrit: false,
+          label: 'Kor Kılıç Dalgası',
+          sourceName: bossDisplayName,
+          ttlSec: 1.5,
+          statusEffectId: 'burning',
+          statusDurationMs: 2500,
+          statusPower: 8,
+          knockbackStrength: 28,
+        });
+        break;
+      }
+      case 'tentacle_whip': {
+        soundEngine.playSfx('event_horn');
+        const dx = ev.targetX - ev.originX;
+        const dy = ev.targetY - ev.originY;
+        const rawDist = Math.max(1, Math.hypot(dx, dy));
+        const clampedDist = Math.min(ev.reachPx, rawDist);
+        const tipX = ev.originX + (dx / rawDist) * clampedDist;
+        const tipY = ev.originY + (dy / rawDist) * clampedDist;
+        this.bossVfxFactory.spawnPixelExplosionRing(tipX, tipY, 38, 0x22d3ee, 0xfef08a, 260);
+        this.bossVfxFactory.spawnPixelSparks(tipX, tipY, 10, 0x67e8f9, 110);
+        if (playerAlive) {
+          const segDx = tipX - ev.originX;
+          const segDy = tipY - ev.originY;
+          const segLenSq = Math.max(1, segDx * segDx + segDy * segDy);
+          const proj = Math.max(
+            0,
+            Math.min(
+              1,
+              ((playerCenterX - ev.originX) * segDx + (playerCenterY - ev.originY) * segDy) /
+                segLenSq
+            )
+          );
+          const closestX = ev.originX + segDx * proj;
+          const closestY = ev.originY + segDy * proj;
+          if (Math.hypot(playerCenterX - closestX, playerCenterY - closestY) <= 28) {
+            const dir = playerCenterX >= ev.originX ? 1 : -1;
+            this.callbacks.onBossHitPlayer({
+              bossId: this.bossData.id,
+              bossName: bossDisplayName,
+              attackId: 'arena_hazard',
+              damage: Math.round(baseDmg * ev.damageMultiplier),
+              damageType: 'water',
+              unblockable: false,
+              knockbackX: dir * 290,
+              knockbackY: -200,
+              statusEffectId: 'wet',
+              statusDurationMs: 2500,
+              statusPower: 12,
+            });
+          }
+        }
+        break;
+      }
+      case 'ink_pressure_wave': {
+        soundEngine.playSfx('event_horn');
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.originX,
+          ev.originY,
+          Math.min(125, ev.radiusPx),
+          0x312e81,
+          0x22d3ee,
+          380
+        );
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.originX,
+          ev.originY,
+          Math.max(36, Math.round(ev.radiusPx * 0.5)),
+          0x1e1b4b,
+          0x818cf8,
+          300
+        );
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 16, 0x4338ca, 120);
+        const count = Math.max(4, ev.projectileCount);
+        for (let i = 0; i < count; i += 1) {
+          const angle = (i / count) * Math.PI * 2;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'water_bolt',
+            x: ev.originX,
+            y: ev.originY,
+            vx: Math.cos(angle) * 285,
+            vy: Math.sin(angle) * 285,
+            damage: Math.round(baseDmg * ev.damageMultiplier * 0.85),
+            damageType: 'water',
+            isCrit: false,
+            label: 'Abisal Mürekkep',
+            sourceName: bossDisplayName,
+            ttlSec: 2.0,
+            statusEffectId: 'slow',
+            statusDurationMs: 2200,
+            statusPower: 22,
+            knockbackStrength: 20,
+          });
+        }
+        if (
+          playerAlive &&
+          Math.hypot(playerCenterX - ev.originX, playerCenterY - ev.originY) <= ev.radiusPx
+        ) {
+          const dir = playerCenterX >= ev.originX ? 1 : -1;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: bossDisplayName,
+            attackId: 'arena_hazard',
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'water',
+            unblockable: false,
+            knockbackX: dir * 310,
+            knockbackY: -220,
+            statusEffectId: 'slow',
+            statusDurationMs: 2600,
+            statusPower: 25,
+          });
+        }
+        break;
+      }
+      case 'lightning_pillars':
+        soundEngine.playSfx('thunder_crack');
+        for (const m of ev.markers) {
+          this.bossVfxFactory.spawnPixelLightningArc(
+            m.x + (Math.random() - 0.5) * 24,
+            m.y - 260,
+            m.x,
+            m.y,
+            0x38bdf8,
+            0xfef08a,
+            340
+          );
+          this.bossVfxFactory.spawnPixelExplosionRing(m.x, m.y - 8, 42, 0xfacc15, 0xffffff, 280);
+          if (
+            playerAlive &&
+            Math.abs(playerCenterX - m.x) <= m.widthPx * 0.7 &&
+            playerCenterY <= m.y + 24 &&
+            playerCenterY >= m.y - 320
+          ) {
+            const dir = playerCenterX >= m.x ? 1 : -1;
+            this.callbacks.onBossHitPlayer({
+              bossId: this.bossData.id,
+              bossName: bossDisplayName,
+              attackId: 'sky_lightning_pillars',
+              damage: Math.round(baseDmg * ev.damageMultiplier),
+              damageType: 'lightning',
+              unblockable: false,
+              knockbackX: dir * 240,
+              knockbackY: -220,
+              statusEffectId: 'shocked',
+              statusDurationMs: 2400,
+              statusPower: 18,
+            });
+          }
+        }
+        break;
+      // === v4.7.4 PACK-2 BOSSES (9-15) SIGNATURE ATTACKS ===
+      case 'golem_fist_slam': {
+        soundEngine.playSfx('event_horn');
+        this.bossVfxFactory.spawnPixelExplosionRing(
+          ev.originX,
+          ev.surfaceY - 4,
+          Math.min(110, ev.radiusPx),
+          0xf97316,
+          0xfef08a,
+          360
+        );
+        if (ev.markers.length > 0) {
+          for (const m of ev.markers) {
+            this.bossVfxFactory.spawnCrystalPillar(
+              m.x,
+              m.y,
+              48,
+              0xea580c,
+              0xfef08a,
+              0x3b1008,
+              460,
+              Math.max(12, Math.round(m.widthPx * 0.7))
+            );
+          }
+        } else {
+          this.bossVfxFactory.spawnCrystalPillar(ev.originX - 44, ev.surfaceY, 46, 0xea580c, 0xfef08a, 0x3b1008, 460, 16);
+          this.bossVfxFactory.spawnCrystalPillar(ev.originX + 44, ev.surfaceY, 46, 0xea580c, 0xfef08a, 0x3b1008, 460, 16);
+        }
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.surfaceY - 10, 14, 0xf97316, 115);
+        if (playerAlive && Math.hypot(playerCenterX - ev.originX, playerCenterY - ev.surfaceY) <= ev.radiusPx) {
+          const dir = playerCenterX >= ev.originX ? 1 : -1;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: bossDisplayName,
+            attackId: 'earth_slam',
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'fire',
+            unblockable: false,
+            knockbackX: dir * 290,
+            knockbackY: -250,
+            statusEffectId: 'burning',
+            statusDurationMs: 2600,
+            statusPower: 7,
+          });
+        }
+        break;
+      }
+      case 'golem_crystal_barrage': {
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const step = 0.24;
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY - 12, 10, 0xfacc15, 105);
+        for (let i = 0; i < ev.count; i += 1) {
+          const offset = (i - (ev.count - 1) / 2) * step;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'magma_bolt',
+            x: ev.originX + Math.cos(baseAngle + offset) * 24,
+            y: ev.originY - 12 + Math.sin(baseAngle + offset) * 16,
+            vx: Math.cos(baseAngle + offset) * 340,
+            vy: Math.sin(baseAngle + offset) * 340,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'fire',
+            isCrit: false,
+            label: 'Magma Kristali',
+            sourceName: bossDisplayName,
+            ttlSec: 2.1,
+            statusEffectId: 'burning',
+            statusDurationMs: 2200,
+            statusPower: 6,
+            knockbackStrength: 24,
+          });
+        }
+        break;
+      }
+      case 'ice_crystal_cage': {
+        soundEngine.playSfx('event_horn');
+        for (const m of ev.markers) {
+          this.bossVfxFactory.spawnCrystalPillar(
+            m.x,
+            m.y,
+            62,
+            0x38bdf8,
+            0xf0f9ff,
+            0x0c2848,
+            560,
+            Math.max(14, Math.round(m.widthPx * 0.72))
+          );
+          this.bossVfxFactory.spawnPixelSparks(m.x, m.y - 24, 8, 0x7dd3fc, 95);
+          if (
+            playerAlive &&
+            Math.abs(playerCenterX - m.x) <= m.widthPx * 0.72 &&
+            Math.abs(playerCenterY - m.y) <= 68
+          ) {
+            const dir = playerCenterX >= m.x ? 1 : -1;
+            this.callbacks.onBossHitPlayer({
+              bossId: this.bossData.id,
+              bossName: bossDisplayName,
+              attackId: 'arena_hazard',
+              damage: Math.round(baseDmg * ev.damageMultiplier),
+              damageType: 'frost',
+              unblockable: false,
+              knockbackX: dir * 210,
+              knockbackY: -210,
+              statusEffectId: 'chilled',
+              statusDurationMs: 2800,
+              statusPower: 24,
+            });
+          }
+        }
+        break;
+      }
+      case 'frost_lance_volley': {
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const step = 0.2;
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 9, 0x38bdf8, 95);
+        for (let i = 0; i < ev.count; i += 1) {
+          const offset = (i - (ev.count - 1) / 2) * step;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'ice_shard',
+            x: ev.originX,
+            y: ev.originY,
+            vx: Math.cos(baseAngle + offset) * 375,
+            vy: Math.sin(baseAngle + offset) * 375,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'frost',
+            isCrit: false,
+            label: 'Buzul Mızrağı',
+            sourceName: bossDisplayName,
+            ttlSec: 2.0,
+            statusEffectId: 'chilled',
+            statusDurationMs: 2400,
+            statusPower: 20,
+            knockbackStrength: 20,
+          });
+        }
+        break;
+      }
+      case 'titan_chain_lightning': {
+        soundEngine.playSfx('thunder_crack');
+        this.bossVfxFactory.spawnPixelExplosionRing(ev.originX, ev.originY, 48, 0xfacc15, 0x38bdf8, 300);
+        let prevX = ev.originX;
+        let prevY = ev.originY;
+        const hops = Math.max(2, ev.jumpCount);
+        for (let h = 1; h <= hops; h += 1) {
+          const frac = h / hops;
+          const nextX = ev.originX + (ev.targetX - ev.originX) * frac + (h < hops ? (h % 2 === 0 ? 18 : -18) : 0);
+          const nextY = ev.originY + (ev.targetY - ev.originY) * frac + (h < hops ? -22 : 0);
+          this.bossVfxFactory.spawnPixelLightningArc(prevX, prevY, nextX, nextY, 0x38bdf8, 0xfef08a, 340);
+          prevX = nextX;
+          prevY = nextY;
+        }
+        if (playerAlive && Math.hypot(playerCenterX - ev.targetX, playerCenterY - ev.targetY) <= 78) {
+          const dir = playerCenterX >= ev.originX ? 1 : -1;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: bossDisplayName,
+            attackId: 'sky_lightning_pillars',
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'lightning',
+            unblockable: false,
+            knockbackX: dir * 255,
+            knockbackY: -225,
+            statusEffectId: 'shocked',
+            statusDurationMs: 2600,
+            statusPower: 18,
+          });
+        }
+        break;
+      }
+      case 'void_eye_maw_transform': {
+        soundEngine.playSfx('event_horn');
+        this.spawnFloatingText('👁️ KOZMİK AĞIZ AÇILDI!', '#f43f5e');
+        this.bossVfxFactory.spawnPixelExplosionRing(ev.x, ev.y, 92, 0xc084fc, 0xf43f5e, 440);
+        this.bossVfxFactory.spawnPixelSparks(ev.x, ev.y, 18, 0xf43f5e, 125);
+        break;
+      }
+      case 'void_orb_volley': {
+        const baseAngle = Math.atan2(ev.targetY - ev.originY, ev.targetX - ev.originX);
+        const step = 0.22;
+        for (let i = 0; i < ev.count; i += 1) {
+          const offset = (i - (ev.count - 1) / 2) * step;
+          this.callbacks.onSpawnProjectile?.({
+            owner: 'enemy',
+            kind: 'void_bolt',
+            x: ev.originX,
+            y: ev.originY,
+            vx: Math.cos(baseAngle + offset) * 345,
+            vy: Math.sin(baseAngle + offset) * 345,
+            damage: Math.round(baseDmg * ev.damageMultiplier),
+            damageType: 'lightning',
+            isCrit: false,
+            label: 'Hiçlik Küresi',
+            sourceName: bossDisplayName,
+            ttlSec: 2.0,
+            knockbackStrength: 20,
+          });
+        }
+        break;
+      }
+      case 'spawn_void_eyes': {
+        if (this.callbacks.canSummonMinions()) {
+          const baseTx = Math.floor(ev.x / TILE_SIZE);
+          const baseTy = Math.floor(ev.y / TILE_SIZE);
+          const positions: Array<{ readonly tileX: number; readonly tileY: number }> = [];
+          for (let i = 0; i < ev.count; i += 1) {
+            const offset = i === 0 ? -4 : 4;
+            positions.push({
+              tileX: Math.max(3, Math.min(world.width - 4, baseTx + offset)),
+              tileY: Math.max(3, Math.min(world.height - 4, baseTy - 2)),
+            });
+          }
+          this.callbacks.onSummonMinions(positions, ev.count);
+        }
+        this.bossVfxFactory.spawnPixelSparks(ev.x, ev.y, 12, 0xa855f7, 105);
+        break;
+      }
+      case 'pharaoh_obelisk_laser': {
+        soundEngine.playSfx('event_horn');
+        this.bossVfxFactory.spawnCrystalPillar(ev.leftX, ev.surfaceY, 66, 0xb45309, 0xfef08a, 0x2c0e08, 420, 16);
+        this.bossVfxFactory.spawnCrystalPillar(ev.rightX, ev.surfaceY, 66, 0xb45309, 0xfef08a, 0x2c0e08, 420, 16);
+        this.obeliskLaserHazards.push({
+          x1: ev.leftX,
+          x2: ev.rightX,
+          groundY: ev.surfaceY,
+          remainingMs: ev.durationMs,
+          tickTimerMs: 140,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+        });
+        if (this.obeliskLaserHazards.length > 2) {
+          this.obeliskLaserHazards.shift();
+        }
+        break;
+      }
+      case 'sandstorm_vortex': {
+        soundEngine.playSfx('event_horn');
+        this.sandstormVortices.push({
+          x: ev.originX,
+          y: ev.originY,
+          vx: (ev.dirX >= 0 ? 1 : -1) * 100,
+          pullRadiusPx: ev.radiusPx,
+          remainingMs: ev.durationMs,
+          tickTimerMs: 200,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+        });
+        if (this.sandstormVortices.length > 2) {
+          this.sandstormVortices.shift();
+        }
+        this.bossVfxFactory.spawnPixelSparks(ev.originX, ev.originY, 12, 0xeab308, 100);
+        break;
+      }
+      case 'abyss_black_hole': {
+        soundEngine.playSfx('event_horn');
+        this.abyssBlackHoles.push({
+          x: ev.x,
+          y: ev.y,
+          pullRadiusPx: ev.pullRadiusPx,
+          remainingMs: ev.durationMs,
+          tickTimerMs: 220,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+        });
+        if (this.abyssBlackHoles.length > 2) {
+          this.abyssBlackHoles.shift();
+        }
+        this.bossVfxFactory.spawnPixelExplosionRing(ev.x, ev.y, 76, 0x9333ea, 0xe879f9, 360);
+        break;
+      }
+      case 'abyss_spinning_lasers': {
+        soundEngine.playSfx('thunder_crack');
+        this.abyssSpinningLasers.push({
+          originX: ev.originX,
+          originY: ev.originY,
+          baseAngleRad: 0,
+          angularVelRadPerSec: 1.05,
+          beamLengthPx: ev.beamLengthPx,
+          beamCount: 4,
+          remainingMs: ev.durationMs,
+          tickTimerMs: 180,
+          damage: Math.round(baseDmg * ev.damageMultiplier),
+        });
+        if (this.abyssSpinningLasers.length > 1) {
+          this.abyssSpinningLasers.shift();
+        }
+        break;
+      }
+    }
+  }
+
+  private updateToxicSporeZones(
+    dtMs: number,
+    playerCenterX: number,
+    playerCenterY: number,
+    playerAlive: boolean
+  ): void {
+    this.sporeZoneGraphics.clear();
+    if (!this.bossData || !this.fantasticProfile) return;
+
+    for (let i = this.toxicSporeZones.length - 1; i >= 0; i -= 1) {
+      const zone = this.toxicSporeZones[i];
+      zone.remainingMs -= dtMs;
+      if (zone.remainingMs <= 0) {
+        this.toxicSporeZones.splice(i, 1);
+        continue;
+      }
+
+      const fade = Math.min(1, zone.remainingMs / 600);
+      const zx = Math.round(zone.x);
+      const zy = Math.round(zone.y);
+      const r = Math.round(zone.radiusPx);
+      this.sporeZoneGraphics.fillStyle(0x9333ea, 0.24 * fade);
+      this.sporeZoneGraphics.fillRect(zx - r, zy - 14, r * 2, 14);
+      this.sporeZoneGraphics.fillStyle(0xa3e635, 0.65 * fade);
+      this.sporeZoneGraphics.fillRect(zx - r, zy - 2, r * 2, 2);
+      for (let s = -r + 6; s <= r - 6; s += 14) {
+        const rise = Math.round(((this.animTimeMs * 0.03 + Math.abs(s) * 3) % 18));
+        this.sporeZoneGraphics.fillStyle(0xa3e635, 0.78 * fade);
+        this.sporeZoneGraphics.fillRect(zx + s, zy - 8 - rise, 3, 3);
+      }
+
+      zone.tickTimerMs -= dtMs;
+      if (zone.tickTimerMs <= 0 && playerAlive) {
+        zone.tickTimerMs = 650;
+        const dist = Math.hypot(playerCenterX - zone.x, playerCenterY - zone.y);
+        if (dist <= zone.radiusPx) {
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: this.fantasticProfile.fantasticName,
+            attackId: 'arena_hazard',
+            damage: zone.damagePerTick,
+            damageType: 'earth',
+            unblockable: true,
+            knockbackX: 0,
+            knockbackY: -65,
+            statusEffectId: 'poisoned',
+            statusDurationMs: 2400,
+            statusPower: 5,
+          });
+        }
+      }
+    }
+
+    // Roaming Storm Griffin cyclones
+    const dtSec = dtMs / 1000;
+    for (let i = this.roamingTornadoes.length - 1; i >= 0; i -= 1) {
+      const tornado = this.roamingTornadoes[i];
+      tornado.remainingMs -= dtMs;
+      if (tornado.remainingMs <= 0) {
+        this.roamingTornadoes.splice(i, 1);
+        continue;
+      }
+
+      tornado.x += tornado.vx * dtSec;
+      const fade = Math.min(1, tornado.remainingMs / 500);
+      this.bossVfxFactory.drawPixelVortex(
+        this.sporeZoneGraphics,
+        tornado.x,
+        tornado.y,
+        tornado.pullRadiusPx * 0.55,
+        0x38bdf8,
+        0xf8fafc,
+        this.animTimeMs,
+        fade,
+        'wind'
+      );
+
+      tornado.tickTimerMs -= dtMs;
+      if (tornado.tickTimerMs <= 0 && playerAlive) {
+        tornado.tickTimerMs = 360;
+        const dx = tornado.x - playerCenterX;
+        const dy = tornado.y - 36 - playerCenterY;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= tornado.pullRadiusPx) {
+          const pullDir = dx === 0 ? (tornado.vx >= 0 ? 1 : -1) : dx > 0 ? 1 : -1;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: this.fantasticProfile.fantasticName,
+            attackId: 'arena_hazard',
+            damage: tornado.damage,
+            damageType: 'air',
+            unblockable: false,
+            knockbackX: pullDir * 195,
+            knockbackY: -235,
+          });
+          if (!this.active || !this.bossData || !this.fantasticProfile) return;
+        }
+      }
+    }
+
+    // Ancient Crimson Pharaoh: Twin Stone Obelisks + Scorching Crimson Pixel Laser Beam
+    for (let i = this.obeliskLaserHazards.length - 1; i >= 0; i -= 1) {
+      const ob = this.obeliskLaserHazards[i];
+      ob.remainingMs -= dtMs;
+      if (ob.remainingMs <= 0) {
+        this.obeliskLaserHazards.splice(i, 1);
+        continue;
+      }
+      const fade = Math.min(1, ob.remainingMs / 450);
+      const beamY = ob.groundY - 38;
+      // Draw crisp pixel stone obelisks
+      for (const ox of [ob.x1, ob.x2]) {
+        const ix = Math.round(ox);
+        const iy = Math.round(ob.groundY);
+        this.sporeZoneGraphics.fillStyle(0x2c0e08, fade);
+        this.sporeZoneGraphics.fillRect(ix - 9, iy - 54, 18, 54);
+        this.sporeZoneGraphics.fillStyle(0xb45309, fade);
+        this.sporeZoneGraphics.fillRect(ix - 7, iy - 52, 14, 50);
+        this.sporeZoneGraphics.fillStyle(0xeab308, fade);
+        this.sporeZoneGraphics.fillRect(ix - 5, iy - 58, 10, 6);
+        this.sporeZoneGraphics.fillStyle(0xef4444, fade);
+        this.sporeZoneGraphics.fillRect(ix - 3, iy - 42, 6, 8);
+      }
+      this.bossVfxFactory.drawPixelLaserBeam(
+        this.sporeZoneGraphics,
+        ob.x1,
+        beamY,
+        ob.x2,
+        beamY,
+        8,
+        0xdc2626,
+        0xfef08a,
+        this.animTimeMs,
+        fade
+      );
+
+      ob.tickTimerMs -= dtMs;
+      if (ob.tickTimerMs <= 0 && playerAlive) {
+        ob.tickTimerMs = 340;
+        const minX = Math.min(ob.x1, ob.x2);
+        const maxX = Math.max(ob.x1, ob.x2);
+        if (
+          playerCenterX >= minX - 10 &&
+          playerCenterX <= maxX + 10 &&
+          Math.abs(playerCenterY - beamY) <= 22
+        ) {
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: this.fantasticProfile.fantasticName,
+            attackId: 'arena_hazard',
+            damage: ob.damage,
+            damageType: 'fire',
+            unblockable: false,
+            knockbackX: (playerCenterX >= (minX + maxX) * 0.5 ? 1 : -1) * 210,
+            knockbackY: -180,
+            statusEffectId: 'burning',
+            statusDurationMs: 2500,
+            statusPower: 7,
+          });
+          if (!this.active || !this.bossData || !this.fantasticProfile) return;
+        }
+      }
+    }
+
+    // Ancient Crimson Pharaoh: Roaming Pixel Sandstorm Vortex
+    for (let i = this.sandstormVortices.length - 1; i >= 0; i -= 1) {
+      const sv = this.sandstormVortices[i];
+      sv.remainingMs -= dtMs;
+      if (sv.remainingMs <= 0) {
+        this.sandstormVortices.splice(i, 1);
+        continue;
+      }
+      sv.x += sv.vx * dtSec;
+      const fade = Math.min(1, sv.remainingMs / 500);
+      this.bossVfxFactory.drawPixelVortex(
+        this.sporeZoneGraphics,
+        sv.x,
+        sv.y,
+        sv.pullRadiusPx * 0.55,
+        0xeab308,
+        0xfef9c3,
+        this.animTimeMs,
+        fade,
+        'sand'
+      );
+      sv.tickTimerMs -= dtMs;
+      if (sv.tickTimerMs <= 0 && playerAlive) {
+        sv.tickTimerMs = 380;
+        const dx = sv.x - playerCenterX;
+        const dy = sv.y - 30 - playerCenterY;
+        if (Math.hypot(dx, dy) <= sv.pullRadiusPx) {
+          const pullDir = dx === 0 ? 1 : dx > 0 ? 1 : -1;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: this.fantasticProfile.fantasticName,
+            attackId: 'arena_hazard',
+            damage: sv.damage,
+            damageType: 'earth',
+            unblockable: false,
+            knockbackX: pullDir * 175,
+            knockbackY: -205,
+            statusEffectId: 'slow',
+            statusDurationMs: 1800,
+            statusPower: 22,
+          });
+          if (!this.active || !this.bossData || !this.fantasticProfile) return;
+        }
+      }
+    }
+
+    // Abyss Demon Lord: Pulling Void Black Hole Singularity
+    for (let i = this.abyssBlackHoles.length - 1; i >= 0; i -= 1) {
+      const bh = this.abyssBlackHoles[i];
+      bh.remainingMs -= dtMs;
+      if (bh.remainingMs <= 0) {
+        this.bossVfxFactory.spawnPixelExplosionRing(bh.x, bh.y, 70, 0x9333ea, 0xe879f9, 320);
+        this.abyssBlackHoles.splice(i, 1);
+        continue;
+      }
+      const fade = Math.min(1, bh.remainingMs / 450);
+      this.bossVfxFactory.drawPixelVortex(
+        this.sporeZoneGraphics,
+        bh.x,
+        bh.y,
+        bh.pullRadiusPx * 0.52,
+        0x9333ea,
+        0xe879f9,
+        this.animTimeMs,
+        fade,
+        'void'
+      );
+      bh.tickTimerMs -= dtMs;
+      if (bh.tickTimerMs <= 0 && playerAlive) {
+        bh.tickTimerMs = 360;
+        const dx = bh.x - playerCenterX;
+        const dy = bh.y - playerCenterY;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= bh.pullRadiusPx) {
+          const nx = dist > 1 ? dx / dist : 0;
+          const ny = dist > 1 ? dy / dist : 0;
+          this.callbacks.onBossHitPlayer({
+            bossId: this.bossData.id,
+            bossName: this.fantasticProfile.fantasticName,
+            attackId: 'arena_hazard',
+            damage: bh.damage,
+            damageType: 'lightning',
+            unblockable: false,
+            knockbackX: nx * 210,
+            knockbackY: ny * 185 - 60,
+          });
+          if (!this.active || !this.bossData || !this.fantasticProfile) return;
+        }
+      }
+    }
+
+    // Abyss Demon Lord: 4-Way Rotating Pixel Void Lasers
+    for (let i = this.abyssSpinningLasers.length - 1; i >= 0; i -= 1) {
+      const sl = this.abyssSpinningLasers[i];
+      sl.remainingMs -= dtMs;
+      if (sl.remainingMs <= 0) {
+        this.abyssSpinningLasers.splice(i, 1);
+        continue;
+      }
+      sl.originX = this.body.x + this.body.width / 2;
+      sl.originY = this.body.y + this.body.height / 2;
+      sl.baseAngleRad += sl.angularVelRadPerSec * dtSec;
+      const fade = Math.min(1, sl.remainingMs / 450);
+
+      let hitLaser = false;
+      for (let b = 0; b < sl.beamCount; b += 1) {
+        const ang = sl.baseAngleRad + (b / sl.beamCount) * Math.PI * 2;
+        const endX = sl.originX + Math.cos(ang) * sl.beamLengthPx;
+        const endY = sl.originY + Math.sin(ang) * sl.beamLengthPx;
+        this.bossVfxFactory.drawPixelLaserBeam(
+          this.sporeZoneGraphics,
+          sl.originX,
+          sl.originY,
+          endX,
+          endY,
+          7,
+          0x9333ea,
+          0xfdf4ff,
+          this.animTimeMs,
+          fade
+        );
+        if (playerAlive && !hitLaser) {
+          const segDx = endX - sl.originX;
+          const segDy = endY - sl.originY;
+          const lenSq = Math.max(1, segDx * segDx + segDy * segDy);
+          const proj = Math.max(
+            0,
+            Math.min(1, ((playerCenterX - sl.originX) * segDx + (playerCenterY - sl.originY) * segDy) / lenSq)
+          );
+          const cx = sl.originX + segDx * proj;
+          const cy = sl.originY + segDy * proj;
+          if (proj > 0.1 && Math.hypot(playerCenterX - cx, playerCenterY - cy) <= 18) {
+            hitLaser = true;
+          }
+        }
+      }
+
+      sl.tickTimerMs -= dtMs;
+      if (hitLaser && sl.tickTimerMs <= 0 && playerAlive) {
+        sl.tickTimerMs = 340;
+        const dir = playerCenterX >= sl.originX ? 1 : -1;
+        this.callbacks.onBossHitPlayer({
+          bossId: this.bossData.id,
+          bossName: this.fantasticProfile.fantasticName,
+          attackId: 'arena_hazard',
+          damage: sl.damage,
+          damageType: 'lightning',
+          unblockable: false,
+          knockbackX: dir * 240,
+          knockbackY: -190,
+        });
+        if (!this.active || !this.bossData || !this.fantasticProfile) return;
+      }
+    }
   }
 
   public applyMeleeHitbox(params: {
@@ -1359,19 +2970,34 @@ export class BossEntity {
 
     const cx = this.body.x + this.body.width / 2;
     const cy = this.body.y + this.body.height / 2;
-    const hit = isTargetInMeleeHitbox(
-      params.originX,
-      params.originY,
-      params.aimAngleRad,
-      params.rangePx,
-      params.halfArcRad,
-      cx,
-      cy,
-      22
-    );
-    if (!hit) {
+    let hitSegmentIdx = -1;
+    if (this.segments.length > 0) {
+      hitSegmentIdx = findHitSegmentInMeleeArc(
+        this.segments,
+        params.originX,
+        params.originY,
+        params.aimAngleRad,
+        params.rangePx,
+        params.halfArcRad
+      );
+    } else if (
+      isTargetInMeleeHitbox(
+        params.originX,
+        params.originY,
+        params.aimAngleRad,
+        params.rangePx,
+        params.halfArcRad,
+        cx,
+        cy,
+        22
+      )
+    ) {
+      hitSegmentIdx = 0;
+    }
+    if (hitSegmentIdx < 0) {
       return false;
     }
+    flashSegment(this.segments, hitSegmentIdx, 170);
 
     const effectiveDefense = this.currentPhase
       ? getEffectiveBossDefense(this.bossData, this.currentPhase)
@@ -1394,7 +3020,9 @@ export class BossEntity {
       Math.max(0, effectiveDefense - this.playerArmorPenetration),
       params.damageType
     );
-    const dir = cx >= params.originX ? 1 : -1;
+    const hitSeg = this.segments[hitSegmentIdx];
+    const hitX = hitSeg ? hitSeg.x : cx;
+    const dir = hitX >= params.originX ? 1 : -1;
     this.applyCalculatedHit(
       mitigatedDamage,
       calc.isCrit,
@@ -1425,7 +3053,20 @@ export class BossEntity {
 
     const cx = this.body.x + this.body.width / 2;
     const cy = this.body.y + this.body.height / 2;
-    if (Math.hypot(cx - params.centerX, cy - params.centerY) > params.radiusPx + 22) {
+    if (this.segments.length > 0) {
+      const hitIndices = findHitSegmentsInCircle(
+        this.segments,
+        params.centerX,
+        params.centerY,
+        params.radiusPx
+      );
+      if (hitIndices.length === 0) {
+        return false;
+      }
+      for (const idx of hitIndices) {
+        flashSegment(this.segments, idx, 180);
+      }
+    } else if (Math.hypot(cx - params.centerX, cy - params.centerY) > params.radiusPx + 22) {
       return false;
     }
 
@@ -1474,12 +3115,18 @@ export class BossEntity {
     if (!this.active || !this.bossData || this.hp <= 0) {
       return false;
     }
-    if (`boss_${this.bossData.id}` === excludeTargetId) {
+    if (excludeTargetId.startsWith(`boss_${this.bossData.id}`)) {
       return false;
     }
     const cx = this.body.x + this.body.width / 2;
     const cy = this.body.y + this.body.height / 2;
-    if (Math.hypot(cx - centerX, cy - centerY) > radiusPx + 22) {
+    if (this.segments.length > 0) {
+      const hitIdx = findHitSegmentInCircle(this.segments, centerX, centerY, radiusPx);
+      if (hitIdx < 0) {
+        return false;
+      }
+      flashAllSegments(this.segments, 140);
+    } else if (Math.hypot(cx - centerX, cy - centerY) > radiusPx + 22) {
       return false;
     }
     this.applyRawDamage(Math.max(1, Math.round(damage)), false, damageType, false);
@@ -1498,12 +3145,17 @@ export class BossEntity {
     if (!this.active || !this.bossData || this.hp <= 0) {
       return false;
     }
-    if (`boss_${this.bossData.id}` === excludeTargetId) {
+    if (excludeTargetId.startsWith(`boss_${this.bossData.id}`)) {
       return false;
     }
     const cx = this.body.x + this.body.width / 2;
     const cy = this.body.y + this.body.height / 2;
-    if (Math.hypot(cx - centerX, cy - centerY) > radiusPx + 22) {
+    if (this.segments.length > 0) {
+      const hitIdx = findHitSegmentInCircle(this.segments, centerX, centerY, radiusPx);
+      if (hitIdx < 0) {
+        return false;
+      }
+    } else if (Math.hypot(cx - centerX, cy - centerY) > radiusPx + 22) {
       return false;
     }
     const scaled =
@@ -1550,6 +3202,7 @@ export class BossEntity {
       return null;
     }
 
+    const archTelegraph = this.archetypeAiState?.telegraph;
     const activeTelegraph: BossTelegraphSnapshot | null = this.pendingAttack
       ? {
           attackId: this.pendingAttack.id,
@@ -1557,12 +3210,40 @@ export class BossEntity {
           progress: Math.min(1, this.pendingAttack.elapsedMs / Math.max(1, this.pendingAttack.durationMs)),
           unblockable: this.pendingAttack.unblockable,
         }
-      : null;
+      : archTelegraph
+        ? {
+            attackId:
+              archTelegraph.kind === 'sky_pillars'
+                ? 'sky_lightning_pillars'
+                : archTelegraph.kind === 'ground_spikes'
+                  ? 'root_strike'
+                  : archTelegraph.kind === 'rebirth_ring'
+                    ? 'flame_wave'
+                    : 'boss_lunge',
+            label:
+              archTelegraph.kind === 'sky_pillars'
+                ? '⚡ Gökyüzü Yıldırımı!'
+                : archTelegraph.kind === 'ground_spikes'
+                  ? '🌿 Kök Dikenleri!'
+                  : archTelegraph.kind === 'rebirth_ring'
+                    ? '🔥 Küllerinden Doğuş!'
+                    : archTelegraph.kind === 'aim_line'
+                      ? '⚔ Kilitli Atılım!'
+                      : '⚠ Alan Darbesi!',
+            progress: archTelegraph.progress,
+            unblockable: archTelegraph.kind === 'rebirth_ring',
+          }
+        : null;
 
     const arenaEffectId: BossArenaEffectId | null = this.currentPhase.arenaEffectId ?? null;
     const arenaEffectLabel = arenaEffectId ? BOSS_ARENA_EFFECT_META[arenaEffectId].label : null;
     const effectiveDefense = getEffectiveBossDefense(this.bossData, this.currentPhase);
     const activeElement = getEffectiveBossElement(this.bossData, this.currentPhase);
+    const profile = this.fantasticProfile ?? getBossFantasticProfile(this.bossData.id);
+    const effectivePhaseNum =
+      this.archetypeAiState?.phase2Triggered && this.currentPhase.phaseNumber === 1
+        ? 2
+        : this.currentPhase.phaseNumber;
 
     return {
       bossId: this.bossData.id,
@@ -1583,12 +3264,19 @@ export class BossEntity {
       arenaEffectLabel,
       effectiveDefense,
       accentHex: this.currentPhase.accentHex,
+      fantasticArchetype: profile.archetype,
+      fantasticName: profile.fantasticName,
+      fantasticTitle: profile.fantasticTitle,
+      phaseRoman: formatBossPhaseRoman(effectivePhaseNum),
     };
   }
 
   public destroy(): void {
-    this.despawn();
+    this.despawn('scene_shutdown');
     this.sprite.destroy();
+    this.fantasticRenderer.destroy();
+    this.bossVfxFactory.destroy();
+    this.sporeZoneGraphics.destroy();
     this.telegraphGraphics.destroy();
     this.warningText.destroy();
   }
@@ -1718,7 +3406,8 @@ export class BossEntity {
       this.phaseTransitionArmorMs > 0 && !isDot ? Math.max(1, Math.round(amount * 0.5)) : amount;
     const dmg = Math.max(1, Math.round(armoredAmount));
     this.hp = Math.max(0, this.hp - dmg);
-    this.hurtFlashMs = 110;
+    this.hurtFlashMs = 70;
+    this.customSheetHurtFlashMs = 75;
 
     const color = isCrit
       ? '#fef08a'
@@ -1743,7 +3432,7 @@ export class BossEntity {
       const defeatedBoss = this.bossData;
       const cx = this.body.x + this.body.width / 2;
       const cy = this.body.y + this.body.height / 2;
-      this.despawn();
+      this.despawn('boss_defeated');
       this.callbacks.onBossDefeated({
         boss: defeatedBoss,
         centerX: cx,
@@ -3695,7 +5384,14 @@ export class BossEntity {
   private findGroundSurfaceY(world: WorldData, worldX: number, hintY: number): number {
     const tx = Math.max(1, Math.min(world.width - 2, Math.floor(worldX / TILE_SIZE)));
     const startTy = Math.max(2, Math.min(world.height - 4, Math.floor(hintY / TILE_SIZE) - 2));
-    for (let ty = startTy; ty < Math.min(world.height - 2, startTy + 12); ty += 1) {
+    if (isBlockSolid(world.getFg(tx, startTy))) {
+      let scanUp = startTy;
+      while (scanUp > 2 && isBlockSolid(world.getFg(tx, scanUp - 1))) {
+        scanUp -= 1;
+      }
+      return scanUp * TILE_SIZE;
+    }
+    for (let ty = startTy; ty < Math.min(world.height - 2, startTy + 16); ty += 1) {
       if (isBlockSolid(world.getFg(tx, ty))) {
         return ty * TILE_SIZE;
       }
@@ -3816,28 +5512,41 @@ export class BossEntity {
     const bossCenterY = this.body.y + this.body.height / 2;
     const bossFootY = this.body.y + this.body.height;
 
-    // Subtle phase aura ring
+    // Crisp pixel-art aura indicators (zero vector ellipses/circles on boss sprite)
     if (this.currentPhase) {
       const auraColor = Phaser.Display.Color.HexStringToColor(this.currentPhase.accentHex).color;
-      g.lineStyle(1.5, auraColor, 0.55);
-      g.strokeEllipse(bossCenterX, bossFootY - 1, 46, 10);
+      const cx = Math.round(bossCenterX);
+      const cy = Math.round(bossCenterY);
 
       if (this.phaseThroughTerrain) {
-        g.lineStyle(2.4, 0xf43f5e, 0.85);
-        g.strokeCircle(bossCenterX, bossCenterY, 31 + Math.sin(this.animTimeMs * 0.016) * 3);
+        g.fillStyle(0xf43f5e, 0.85);
+        for (let k = 0; k < 8; k += 1) {
+          const a = (k / 8) * Math.PI * 2 + this.animTimeMs * 0.005;
+          g.fillRect(Math.round(cx + Math.cos(a) * 34) - 1, Math.round(cy + Math.sin(a) * 34) - 1, 3, 3);
+        }
       }
 
       if (this.bossData?.tier === 'echo') {
-        g.lineStyle(1.5, 0xc084fc, 0.72);
-        g.strokeCircle(bossCenterX, bossCenterY, 27 + Math.sin(this.animTimeMs * 0.008) * 2.5);
+        g.fillStyle(0xc084fc, 0.78);
+        for (let k = 0; k < 6; k += 1) {
+          const a = (k / 6) * Math.PI * 2 - this.animTimeMs * 0.003;
+          g.fillRect(Math.round(cx + Math.cos(a) * 36) - 1, Math.round(cy + Math.sin(a) * 28) - 1, 3, 3);
+        }
       }
 
       if (
         this.currentPhase.arenaEffectId === 'armor_shattered' ||
         this.currentPhase.arenaEffectId === 'echo_quake_shatter'
       ) {
-        g.lineStyle(2, 0xfbbf24, 0.76);
-        g.strokeCircle(bossCenterX, bossCenterY, 26);
+        g.fillStyle(0xfbbf24, 0.8);
+        g.fillRect(cx - 26, cy - 30, 6, 2);
+        g.fillRect(cx + 20, cy - 30, 6, 2);
+      } else {
+        // Subtle 2x2 pixel phase sparks at corners
+        g.fillStyle(auraColor, 0.55);
+        const bob = Math.round(Math.sin(this.animTimeMs * 0.006) * 3);
+        g.fillRect(cx - 34, cy - 18 + bob, 2, 2);
+        g.fillRect(cx + 32, cy - 18 - bob, 2, 2);
       }
     }
 
@@ -3848,8 +5557,18 @@ export class BossEntity {
           : this.currentPhase?.activeElement === 'lightning'
             ? 0xfacc15
             : 0xfb923c;
-      g.lineStyle(2, shieldColor, 0.88);
-      g.strokeCircle(bossCenterX, bossCenterY, 28);
+      const cx = Math.round(bossCenterX);
+      const cy = Math.round(bossCenterY);
+      // Crisp pixel shield brackets
+      g.fillStyle(shieldColor, 0.88);
+      g.fillRect(cx - 32, cy - 28, 10, 2);
+      g.fillRect(cx - 32, cy - 28, 2, 10);
+      g.fillRect(cx + 22, cy - 28, 10, 2);
+      g.fillRect(cx + 30, cy - 28, 2, 10);
+      g.fillRect(cx - 32, cy + 26, 10, 2);
+      g.fillRect(cx - 32, cy + 18, 2, 10);
+      g.fillRect(cx + 22, cy + 26, 10, 2);
+      g.fillRect(cx + 30, cy + 18, 2, 10);
     }
 
     // Phase 2 & Echo Arena Effects

@@ -84,16 +84,16 @@ export function RpgModalShell({
       >
         {/* Top Pixel-RPG Header Bar */}
         <header
-          className="rpg-header flex shrink-0 items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5"
-          style={{ borderBottomColor: `${accentHex}55` }}
+          className="rpg-header flex shrink-0 items-center justify-between gap-3 px-4 py-2.5 sm:px-5 sm:py-3"
+          style={{ borderBottomColor: `${accentHex}48` }}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-3">
             {icon && (
               <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center border bg-[#0c1528]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-[#0c1528]"
                 style={{
-                  borderColor: `${accentHex}88`,
-                  boxShadow: `inset 0 0 10px ${accentHex}24`,
+                  borderColor: `${accentHex}75`,
+                  boxShadow: `inset 0 0 10px ${accentHex}22`,
                 }}
               >
                 {icon}
@@ -101,25 +101,25 @@ export function RpgModalShell({
             )}
             <div className="min-w-0">
               <h2
-                className="truncate text-xs font-extrabold uppercase tracking-wider sm:text-sm"
+                className="truncate text-sm font-extrabold tracking-wide sm:text-base"
                 style={{ color: accentHex }}
               >
                 {title}
               </h2>
               {subtitle && (
-                <p className="truncate text-[10px] text-[#9cb3d4] sm:text-[11px]">{subtitle}</p>
+                <p className="truncate text-xs text-[#9cb3d4]">{subtitle}</p>
               )}
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {headerRight}
             <button
               type="button"
               data-testid={closeBtnTestId}
               aria-label="Kapat"
               onClick={onClose}
-              className="rpg-btn flex h-7 w-7 cursor-pointer items-center justify-center text-xs font-extrabold text-[#cbd5e1] hover:border-[#f87171] hover:text-[#fecaca]"
+              className="rpg-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-sm font-extrabold text-[#cbd5e1] hover:border-[#f87171] hover:text-[#fecaca]"
             >
               ✕
             </button>
@@ -136,7 +136,7 @@ export function RpgModalShell({
 
         {/* Optional Footer Bar */}
         {footer && (
-          <footer className="rpg-footer shrink-0 px-3 py-2 sm:px-4">{footer}</footer>
+          <footer className="rpg-footer shrink-0 px-4 py-2.5 sm:px-5">{footer}</footer>
         )}
       </div>
     </div>

@@ -215,13 +215,248 @@ const FINAL_FEATURE_CARDS: readonly FeatureHighlightCard[] = [
     id: 'mobile-tablet-polish-v464',
     icon: '📐',
     title: 'Telefon Sağ Alt & Tablet Üst/Alt İnce Ayarı',
-    badge: 'v4.6.4 YENİ',
+    badge: 'v4.6.4',
     accentHex: '#22d3ee',
     summary:
       'Telefonlarda tek satır kompakt Mod/Atıl çubuğu ile Büyü–Mod çakışması giderildi; tabletlerde üst bar taşması ve alt kenar boşlukları iyileştirildi.',
     bullets: [
       'Serbest / Kaz-Saldır / ATIL butonları telefonda tek satırda (flex-nowrap) sabitlenir ve 4’lü büyü çubuğuyla arasında en az 12px net boşluk bırakır; kayıtlı hazır profiller otomatik güncellenir',
       'Tabletlerde üst sağ kısayollar kompakt ☰ Menü çekmecesinde toplanır (PT / Ses / Duraklat asla kesilmez) ve alt kontroller için ferah alt kenar boşluğu eklenir',
+    ],
+  },
+  {
+    id: 'fantastic-bosses-v470',
+    icon: '🐉',
+    title: 'Gerçek Piksel-Sanat Boss Yenilemesi (Tüm 15 Boss)',
+    badge: 'v4.7.1',
+    accentHex: '#c084fc',
+    summary:
+      'Vektörel daireler tamamen kaldırıldı! Oyundaki mevcut 15 bossun tamamı düşük çözünürlüklü piksel-buffer + 1px koyu kontur + Bayer 2×2 gölgelendirme ve 2× tam sayı NEAREST piksel-sanat sprite motoruna yükseltildi.',
+    bullets: [
+      '15 Benzersiz Piksel-Sanat Anatomisi: Gelgit & Girdap Dev Slime (2), Orman Ağaç Adam & Buz Kristal Devi (2), Fırtına/Kasırga Ruh Kaplanı & Güneş Firavun Aslanı (3), Taş/Volkanik/Kül Yeraltı Solucanı (3), Alev Anka/Zümrüt Gök Kuşu/Yıldız Hiçlik Kuşu (3) ve İmparatorluk & Kaos Çin Ejderhası (2)',
+      'Sıfır ekstra/kopya boss: 15 mevcut boss ID’si, görevler, başarımlar ve Terraria temas hasarı korundu; Playtest (PT) paneline tüm 15 bossu tek tıkla inceleme ızgarası eklendi',
+    ],
+  },
+  {
+    id: 'terraria-aim-stick-v472',
+    icon: '🎯',
+    title: 'Terraria Mobil 360° Kazma & Nişan Joystick’i',
+    badge: 'v4.7.2',
+    accentHex: '#facc15',
+    summary:
+      'Mobil ve tabletteki KAZ/SALDIR ve KOY butonları artık çift modlu çalışır: kısa dokunuş tek hamle yapar, basılı tutup 360° sürükleyince yarı saydam nişan halkası açılır ve Smart Cursor yönündeki bloğu veya hedefi otomatik takip eder.',
+    bullets: [
+      'Çoklu Dokunma (Multi-Touch): Sol başparmakla yürürken sağ başparmakla KAZ/SALDIR veya KOY üzerinde 360° kesintisiz tünel kaz, blok diz veya silah/büyü ateşle',
+      'Akıllı Blok Hedefleme (Smart Cursor) & Piksel Hedef Kutusu: Kazarken sarı-turuncu, koyarken yeşil-mavi, geçersiz hedefte soluk kırmızı piksel çerçeve ve kesikli yön çizgisi; Ayarlar’dan her ikisi de açılıp kapatılabilir',
+    ],
+  },
+  {
+    id: 'pack1-handcrafted-pixel-bosses-v473',
+    icon: '🐉',
+    title: 'Özgün El Çizimi Piksel-Sanat Boss Revizyonu (1. Paket: İlk 8 Boss)',
+    badge: 'v4.7.3',
+    accentHex: '#38bdf8',
+    summary:
+      'Elipsler ve çamurlu Bayer dama gürültüsü tamamen kaldırıldı! İlk 8 boss temiz ASCII piksel-sanat matrisleriyle 8 benzersiz silüete ve 8 özgün imza saldırısına yükseltildi.',
+    bullets: [
+      '8 Benzersiz Boss & Saldırı: Kadim Ağaç Adam, Anka Kuşu, Dev Slime Kralı, Yeraltı Solucanı, Fırtına Grifonu, Göksel Çin Ejderhası, Obsidyen Kül Şövalyesi ve Derin Deniz Krakeni',
+      'Sıkı Segment Bindirmesi & İncelme: Solucan ve Çin Ejderhası segmentleri %50 bindirme (22px) ve baştan kuyruğa 1.0× → 0.55× progresif incelme ile tek parça süzülür',
+    ],
+  },
+  {
+    id: 'pack2-articulated-rigs-vfx-v474',
+    icon: '⚡',
+    title: 'Hayalet Boss Temizliği, 1:1 Eklemli Rig & 9–15. Boss Yenilemesi',
+    badge: 'v4.7.4',
+    accentHex: '#c084fc',
+    summary:
+      'Ölüm/canlanma sonrası hayalet boss sorunu kesin olarak çözüldü, 9–15. bosslar eklemli 1:1 piksel rig ve saf piksel VFX motoruyla baştan tasarlandı.',
+    bullets: [
+      'Kesin Temizlik Yaşam Döngüsü: Oyuncu ölümü, canlanma, PT temizle veya boss yenilgisinde tüm rig konteynerleri, kanat/ek parça katmanları, alan tehlikeleri ve boss mermileri anında yok edilir',
+      '7 Yeni Eklemli 1:1 Piksel Boss (9–15): Magma Kristal Golemi, Ruh Yıldırım Kaplanı, Buzul Lich, Zırhlı Yıldırım Titanı, Faz-2 Dişli Ağıza Dönüşen Kozmik Hiçlik Gözü, Antik Kızıl Firavun ve Uçurum İblis Lordu',
+      'Saf Piksel VFX & 70ms Vuruş Flaşları: Kırık piksel şimşek, hilal kesme dalgası, kristal/buz sütunu, kum/hiçlik girdabı, 4 yönlü lazer ve 1:1 sıfır-mixel piksel uyumu',
+    ],
+  },
+  {
+    id: 'unified-15-articulated-rigs-v475',
+    icon: '👑',
+    title: '15/15 Boss Tek 1:1 Eklemli Piksel-Rig & Saf Piksel VFX Standardı',
+    badge: 'v4.7.5',
+    accentHex: '#f59e0b',
+    summary:
+      'İlk 8 boss da 9–15. bosslarla birebir aynı 1:1 eklemli piksel-rig, sıfır-boşluk eklem pivotu ve saf piksel VFX standardına yükseltildi; tüm 15 boss artık tek konteynerli birleşik motorla çalışır.',
+    bullets: [
+      'İlk 8 Boss Eklemli 1:1 Yenileme: Kadim Ağaç Adam (omuzdan bağlı dal kollar), Anka Kuşu & Fırtına Grifonu (boşluksuz omuz kanatları), Dev Slime Kralı (yarı saydam jel + yüzen taç/çekirdek), Yeraltı Solucanı (menteşeli çene + matkap kuyruk), Göksel Çin Ejderhası (menteşeli nefes çenesi + bıyık/pençe), Kül Şövalyesi (yürüyen zırh + pivot büyük kılıç) ve Derin Deniz Krakeni (8 çok eklemli piksel dokunaç)',
+      '100% Saf Piksel VFX & 70ms Vuruş Geri Tepmesi: Kök dikenleri, spor bulutları, alev/rüzgâr dalgaları, hortum girdapları, ejderha nefesi ve lav yarıkları dahil tüm 15 boss saldırısı kırık piksel VFX ile çizilir',
+    ],
+  },
+  {
+    id: 'terraria-hard-pixel-and-freeze-fix-v476',
+    icon: '⚔️',
+    title: '9–15. Boss Donma Düzeltmesi & Sert Terraria Piksel-Sanat Yenilemesi',
+    badge: 'v4.7.6',
+    accentHex: '#22d3ee',
+    summary:
+      '9–15. bossların sahnede görünmeyip Phaser oyun döngüsünü kilitlemesine yol açan parça anahtarı uyuşmazlığı kökten çözüldü; tüm 15/15 boss şişkin/balon görünümünden gerçek keskin Terraria cel-shading piksel sanatına geçirildi.',
+    bullets: [
+      '9–15. Boss Kilitlenme Çözümü & Döngü Koruması: Dağların Kalbi, Fırtına Hükümdarı, Ayaz Lordu ve Kızıl Firavun parça anahtarları %100 eşlendi; GameScene, BossEntity ve BossRigRenderer için güvenli try/catch ve NaN koruması eklendi',
+      'Sert Terraria Cel-Shading & Keskin Silüetler: Yumuşak pillow-shading ve Scale2x köşe yuvarlaması kaldırıldı; 1–8. bossların tamamı keskin köşeli silüetler, üst-soldan yönlü 5 adımlı ton-kaymalı cel-shading ve kesintisiz 1px iç hatlarla yeniden çizildi',
+    ],
+  },
+  {
+    id: 'clean-minimal-rpg-hud-v477',
+    icon: '✨',
+    title: 'Temiz & Minimal Piksel-RPG HUD Yenilemesi',
+    badge: 'v4.7.7',
+    accentHex: '#34d399',
+    summary:
+      'Oyun dünyasını kapatan gereksiz kutu ve uzun metin satırları kaldırıldı; sadeleştirilmiş oyuncu barları, daraltılabilir görev takibi, tek satır biyom/saat çubuğu, ikon-odaklı üst menü ve temiz minimap eklendi.',
+    bullets: [
+      'Ekran Temizliği: Sol üst dünya kartı ESC Duraklatma ve Ana Menüye taşındı; en alttaki uzun tuş şeridi varsayılan olarak gizlendi (Ayarlar → Alt Kısayol Çubuğunu Göster ile isteğe bağlı açılır)',
+      'Minimal RPG Arayüzü: İnce Can/Mana barları + tek satır cüzdan & parlak bekleme ikonları, 1 tıkla daraltılabilen şeffaf görev/tarif takibi, çerçevesiz ve hafifçe solan seçili eşya adı, ikon+ışıklı Akıllı Kazma butonu ve üzerine gelince netleşen minimap',
+    ],
+  },
+  {
+    id: 'pro-rpg-modals-polish-v478',
+    icon: '🏛️',
+    title: 'Ortak Profesyonel RPG Menü Yenilemesi',
+    badge: 'v4.7.8',
+    accentHex: '#f2b749',
+    summary:
+      'Üretim, Envanter, Görev Günlüğü, Büyü Kitabı ve Yerleşim & NPC pencereleri ortak 12px+ okunabilir tipografi, yumuşak yuvarlatılmış ince altın/arduvaz RPG çerçeveleri ve temiz görsel hiyerarşiyle yenilendi.',
+    bullets: [
+      'Üretim & Envanter: Tek satır yatay kaydırılabilir istasyon şeridi, genişletilebilir Kalite Detayı açılır kutusu, boş yuva ve silme ipuçlarının tooltip’e taşınması ve taşmayan istatistik düzeni',
+      'Görev, Büyü & NPC: Kompakt öğretici köşe butonu, tek satır ? Sinerji rozeti + doğrudan Q/E/R/F yuva atama butonları, ikonlu mutluluk rozetleri (Biyom/Oda/Komşu) ve dengeli Konut & Hizmetler ızgarası',
+    ],
+  },
+  {
+    id: 'png-boss-sprite-sheet-engine-v480',
+    icon: '🎞️',
+    title: 'Özel 16-Bit PNG Boss Sprite Sheet Motoru',
+    badge: 'v4.8.0',
+    accentHex: '#a855f7',
+    summary:
+      'Tüm 15/15 mevcut boss için `public/assets/bosses/` özel şeffaf PNG sprite sheet manifesti, otomatik kare hizalayıcı (anti-jitter), sessiz `BossRigRenderer` geri dönüşü ve modüler segment animasyon desteği eklendi.',
+    bullets: [
+      'Akıllı PNG Yükleyici & Otomatik Hizalama: Kenardan flood-fill arka plan temizleme, hücre bazlı dar çerçeve (tight bounding-box) normalizasyonu ve NEAREST piksel kaydı ile sıfır titremeli animasyon',
+      'Standart & Modüler Segment Desteği: Idle/Attack/Faz 2 geçişleri, 75ms sıcak hasar tinti + ±2px sarsıntı, Yeraltı Solucanı ve Göksel Çin Ejderhası için yönlü baş/gövde/kuyruk zinciri ve %100 hayalet-boss koruması',
+    ],
+  },
+  {
+    id: 'boss-4x3-vfx-row-v481',
+    icon: '✨',
+    title: '4×3 Birleşik Boss PNG & Satır-2 Özel Saldırı VFX',
+    badge: 'v4.8.1',
+    accentHex: '#f59e0b',
+    summary:
+      'Tüm 15/15 boss (Yeraltı Solucanı ve Göksel Çin Ejderhası dahil) standart 4×3 PNG sprite sheet düzenine yükseltildi; Satır 2 (kare 8..11) her bossun kendine özgü mermi ve alan saldırı VFX sprite’larını doğrudan oynatır.',
+    bullets: [
+      'Birleşik 4×3 Düzen (15/15 Boss): Satır 0 idle/hareket veya segment parçaları (0..3), Satır 1 saldırı/Faz 2 (4..7), Satır 2 ise merkez-hizalı 4 özel saldırı VFX / mermi karesi (8..11)',
+      'Akıllı Mermi & Alan Efekt Eşleşmesi: Yönlü mermiler uçuş açısına döner, sütun/patlama/kesik efektleri ölçek+solma ile oynar; PNG veya Satır 2 yoksa prosedürel VFX’e sessizce döner',
+    ],
+  },
+  {
+    id: 'boss-attack-sync-pure-png-vfx-v482',
+    icon: '🔥',
+    title: 'Boss Saldırı Senkronu & Saf PNG VFX',
+    badge: 'v4.8.2',
+    accentHex: '#fb923c',
+    summary:
+      'İlk 5 bossun saldırı fazları saldırı türüne kilitlendi; Yeraltı Solucanı segment örtüşmesi/kuyruk yönü ve uçan boss zemin & arena sınırları sağlamlaştırıldı.',
+    bullets: [
+      'Durum-Kilitli Saldırı Fazları: Ağaç Adam, Anka Kuşu, Dev Slime 4 aşamalı zıplama ve Fırtına Kartalı dalış/pençe saldırıları',
+      'Yeraltı Solucanı & Uçan Arena Kilidi: Çift yönlü çıkış/dalış enkaz efektleri ve uçan bosslar için 56px zemin & ±300/±210px arena koruması',
+    ],
+  },
+  {
+    id: 'stylized-svg-articulated-rig-v500',
+    icon: '✨',
+    title: 'Stilize SVG + Eklemli 2D Rig Sanat Motoru',
+    badge: 'v5.0.0',
+    accentHex: '#38bdf8',
+    summary:
+      'Harici PNG sprite sheet yüklemesi tamamen kaldırıldı; %100 kod tabanlı 2× SVG doku motoru, eklemli karakter/boss rigleri, 4 aşamalı dövüş animasyonu ve sinematik ADD ışık/VFX katmanı devreye alındı.',
+    bullets: [
+      '2× SVG → CanvasTexture Motoru & Eklemli Kahraman: Keskin koyu konturlu, katmanlı zırhlı, 3 parçalı fiziksel pelerinli ve 4 aşamalı (Back.Out hazırlık → Expo.Out darbe + ışıklı smear arkı → hit-stop → Cubic.Out toparlanma) salınımlı yeni kahraman',
+      'Vitrin Bosslar, Orman Dünyası & Modern VFX: Fırtına Kartalı ve Obsidyen Kül Şövalyesi tam eklemli SVG riglere geçti; Başlangıç Ormanı yeni dokular, sarkan çimen kenarları, 3. sisli paralaks bandı ve ateş böcekleriyle yenilendi',
+    ],
+  },
+  {
+    id: 'real-pixel-sprite-engine-v510',
+    icon: '⚔️',
+    title: 'Gerçek 16-Bit Piksel-Sanat Sprite Motoru & Mağara Işığı',
+    badge: 'v5.1.0',
+    accentHex: '#4ade80',
+    summary:
+      'Bozuk SVG karakter/boss/ağaç çizimleri temizlendi; 66 adet gerçek CC0 16-bit piksel-sanat PNG sprite sheet, NEAREST filtreleme, otomatik ayak-pivot ölçekleme ve okunaklı mağara aydınlatması eklendi.',
+    bullets: [
+      'Hero Knight, Orman Paralaksı & Tüm Yaratıklar: Kahraman (idle/run/jump/fall/attack1-2/hit/death), güneşli orman paralaks katmanları ve 9 düşman ailesi (Slime, Bat, Skeleton, Goblin, Mushroom, Rat, Boar, Bee, Flying Eye) gerçek 16-bit animasyonlarla canlandı',
+      '7 Dev Piksel Boss & Mağara Feneri: Kül Şövalyesi, Kızıl Firavun, Ayaz Lordu, Kara Uçurum, Altın Taçlı Dev Su Slime’ı, Hiçlik Gözü ve Kadim Kök Muhafızı dev piksel-sanat sprite sheetlerine geçti; mağaralar artık zifiri siyah yerine sıcak fener ışığıyla atmosferik ve okunaklı',
+    ],
+  },
+  {
+    id: 'modular-png-tile-override-v511',
+    icon: '🧱',
+    title: 'Modüler PNG Blok & Duvar Override Motoru',
+    badge: 'v5.1.1',
+    accentHex: '#38bdf8',
+    summary:
+      '22 temel blok ve 8 arka plan duvarı için genişletilebilir yerel PNG override manifesti, canlı WORLD_TILE_ATLAS enjeksiyonu, NEAREST keskin piksel ölçekleme ve otomatik prosedürel yedekleme eklendi.',
+    bullets: [
+      '30 Blok & Duvar PNG Override + 1:1 Envanter Uyumu: `/sprites/hazir_tiles/<key>.png` dosyaları açılışta sessizce yüklenip 16×16 NEAREST dokulara dönüştürülür; hem dünya chunk’ları hem envanter/üretim simgeleri aynı piksel dokuyu paylaşır',
+      'Genişletilebilir & Sıfır Hata Fallback: Eksik veya yüklenemeyen PNG dosyaları oyunu kesintiye uğratmadan mevcut prosedürel piksel çizimlere sessizce geri döner; yeni blok/dekor/eşya eklemek tek satırdır',
+    ],
+  },
+  {
+    id: 'parca2-biome-trees-decor-v512',
+    icon: '🌲',
+    title: 'Parça 2: Biyom Blokları, Ağaçlar & Çevre Objeleri PNG Motoru',
+    badge: 'v5.1.2',
+    accentHex: '#22c55e',
+    summary:
+      '55 yeni özel piksel PNG (25 biyom bloğu, su/lav sıvıları, 5 biyom duvarı, 4 şeffaf tam ağaç ve 19 fidan/çevre objesi) NEAREST keskin piksel ve taban/tavan hizalama kilidiyle dünyaya bağlandı.',
+    bullets: [
+      '4 Biyom Ağacı & 19 Çevre Objesi Hizalaması: Orman, Kül, Çam ve Palmiye ağaçları `originX=0.5, originY=1.0` ile kökten zemine tam oturur; tüm zemin bitkileri/fidanlar zemine, `stalactite` tavana (`originY=0.0`), `cobweb` ise köşe karosuna temiz yerleşir',
+      '27 Biyom Bloğu, 5 Duvar & Yarı Saydam Sıvılar: Buzul, Fırtına, Hiçlik, Kızıl Harabe ve Kara Uçurum blok/duvarları ile yarı saydam köpüklü su ve parlak lav dokuları otomatik yedeklemeyle çalışır',
+    ],
+  },
+  {
+    id: 'parca3-dungeon-furniture-trophies-v513',
+    icon: '🏰',
+    title: 'Parça 3: Zindan Blokları, Mobilyalar, Kapılar & Kupalar',
+    badge: 'v5.1.3',
+    accentHex: '#f59e0b',
+    summary:
+      '40 yeni piksel PNG (13 zindan/yapı bloğu ve duvarı, 15 sandık/mobilya/tuzak/kapı/halat ve 12 Boss & Yankı Kupası) toplam 125 PNG override motoruna NEAREST keskin hizalamayla bağlandı.',
+    bullets: [
+      'Çok Karolu Kapı, Platform & Kesintisiz Halat: 1×2 / 1×3 dikey kapılar `wooden_door_closed_tall` ve `wooden_door_open_tall` ile esnemeden native çözünürlükte çizilir; platform üst kenara (`originY=0.0`), halatlar dikey boşluksuz (`y=0..16`) oturur',
+      '13 Yapı/Zindan Bloğu, Mobilyalar & 12 Boss Kupası: Sandıklar, masa/sandalye/yatak, meşale, tapınak sütunu, diken tuzağı ve 12 kupa tabandan zemine (`originY=1.0`) kilitlenir; `ether_pool_block` mevcut ışık yayılımını korur',
+    ],
+  },
+  {
+    id: 'parca4-item-icons-v514',
+    icon: '🧪',
+    title: 'Parça 4: 76 Özel Piksel Eşya İkonu PNG Motoru',
+    badge: 'v5.1.4',
+    accentHex: '#ec4899',
+    summary:
+      '76 yeni piksel eşya ikonu PNG’si (odun/malzeme, 14 külçe, 11 iksir, 12 öz/maden, 15 mühür/çekirdek, 10 balık ve 6 değerli taş) hem tüm arayüzlere hem yere düşen eşyalara en-boy oranı korunarak bağlandı.',
+    bullets: [
+      'Tek Kaynak Arayüz + Esnemeyen Piksel Oranı: Envanter, hotbar, üretim, sandık, mağaza, ansiklopedi ve ipuçlarında `object-contain` + `pixelated` keskinlikle çizilir; yükleme hatasında sessizce prosedürel yedeğe düşer',
+      'Yere Düşen Eşyalar, Elde Tutulan Eşya & Müze Kaidesi: `GameScene.preload()` içinde sessiz doğrulamayla yüklenen 76 PNG, `FilterMode.NEAREST` ve orantılı ölçekle dünyada canlı görünür',
+    ],
+  },
+  {
+    id: 'parca5-enemy-sprites-v515',
+    icon: '👾',
+    title: 'Parça 5: 35 Özel Piksel Düşman & Miniboss PNG Motoru',
+    badge: 'v5.1.5 YENİ',
+    accentHex: '#a855f7',
+    summary:
+      '35 yeni piksel düşman ve zindan miniboss PNG’si (10 uçan/süzülen ruh ve elemental, 8 golem/dev/bekçi, 6 zindan minibossu ve 11 kalkanlı/mızraklı/keskin nişancı/suikastçı) dünya çizimine ve Ansiklopedi Bestiary kartlarına bağlandı.',
+    bullets: [
+      'Doğru Yön & Hizalama: Tüm asimetrik Parça 5 PNG’leri sola bakan varsayılan yönle `flipX`, 10 uçan düşman `(0.5, 0.5)` merkez origin, 25 yer düşmanı/miniboss `(0.5, 1.0)` ayak hizası ve `FilterMode.NEAREST` ile çizilir',
+      'Canlı Hareket, Miniboss Ölçeği & Bestiary: Yürüyüş/süzülme salınımı, saldırı hamlesi, hasar flaşı ve `miniboss_*` / `colossus` büyük ölçek hiyerarşisi korundu; eksik PNG durumunda sessizce mevcut piksel/prosedürel yedeğe düşer',
     ],
   },
 ];
@@ -236,19 +471,19 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
     <RpgModalShell
       testId="release-notes-modal"
       closeBtnTestId="release-notes-close-btn"
-      title="v4.6.4 — Telefon & Tablet Yerleşim İnce Ayarı"
-      subtitle="Elemental Sandbox RPG v4.6.4 · Tek Satır Mod/Atıl, Çakışmasız Büyü Boşluğu & Kompakt Tablet Üst Çubuğu · Kapatmak için Esc"
-      accentHex="#22d3ee"
-      icon={<span className="font-mono text-sm font-black text-[#a5f3fc]">📐</span>}
+      title="v5.1.5 — Parça 5: 35 Özel Piksel Düşman & Miniboss PNG Motoru"
+      subtitle="Elemental Sandbox RPG v5.1.5 · 125 Dünya + 76 Eşya + 35 Düşman PNG · NEAREST & Bestiary · Esc"
+      accentHex="#a855f7"
+      icon={<span className="font-mono text-sm font-black text-[#e9d5ff]">👾</span>}
       maxWidthClass="max-w-3xl"
       heightClass="max-h-[92dvh]"
       zIndexClass="z-50"
       bodyClassName="rpg-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4"
       onClose={handleClose}
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9fb2cf]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9fb2cf]">
           <span>
-            Eski v0.3.3 – v4.6.3 kayıtların ve .json yedeklerin sıfır veri kaybıyla açılır.
+            Eski v0.3.3 – v5.1.4 kayıtların ve .json yedeklerin sıfır veri kaybıyla açılır.
           </span>
           <button
             type="button"
@@ -261,19 +496,19 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
         </div>
       }
     >
-      <div className="mb-3 border border-[#0e7490] bg-[#0c1f29] px-3 py-2 text-xs text-[#cbd8eb]">
+      <div className="mb-3 rounded-lg border border-[#a855f7]/45 bg-[#1b0f2a]/90 px-3.5 py-2.5 text-xs text-[#cbd8eb]">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-extrabold text-[#a5f3fc]">
-            ✦ Elemental Sandbox RPG v4.6.4 — Telefon &amp; Tablet Yerleşim İnce Ayarı
+          <span className="font-extrabold text-[#e9d5ff]">
+            ✦ Elemental Sandbox RPG v5.1.5 — 236 Özel Piksel PNG Varlığı (125 Dünya + 76 Eşya + 35 Düşman)
           </span>
-          <span className="border border-[#22d3ee]/60 bg-[#0d2c3a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#cffafe]">
-            Tek Satır Modlar · Tablet ☰ Menü · Alt Boşluk
+          <span className="rounded border border-[#a855f7]/55 bg-[#2e1647] px-2 py-0.5 font-mono text-xs font-bold text-[#e9d5ff]">
+            35 Düşman/Miniboss · NEAREST · Bestiary
           </span>
         </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-[#d6e2f2]">
-          Telefonlarda büyü çubuğu ile Serbest / Kaz-Saldır / ATIL butonları arasındaki çakışma
-          giderildi; tabletlerde üst sağ Playtest / Ses / Duraklat butonlarının taşması engellendi
-          ve alt dokunmatik kontroller ekran kenarından ferahça yukarı alındı.
+        <p className="mt-1.5 text-xs leading-relaxed text-[#d6e2f2]">
+          10 uçan/süzülen ruh-elemental, 8 golem/colossus/bekçi, 6 zindan minibossu ve 11 özel
+          muhafız/mızraklı/keskin nişancı/suikastçı PNG’si; yön çevirme, zemin hizası, hareket
+          salınımı, hasar flaşı ve Bestiary kartlarıyla birlikte oyuna entegre edildi.
         </p>
       </div>
 

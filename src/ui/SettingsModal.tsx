@@ -165,6 +165,24 @@ export function SettingsModal({
     settingsManager.toggleScreenShake();
   };
 
+  const handleToggleBottomShortcutBar = (event: MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
+    soundEngine.playSfx('ui_click', { fromUserGesture: true });
+    settingsManager.toggleShowBottomShortcutBar();
+  };
+
+  const handleToggleTerrariaAimJoystick = (event: MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
+    soundEngine.playSfx('ui_click', { fromUserGesture: true });
+    settingsManager.toggleTerrariaAimJoystick();
+  };
+
+  const handleToggleSmartCursor = (event: MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.blur();
+    soundEngine.playSfx('ui_click', { fromUserGesture: true });
+    settingsManager.toggleSmartCursorEnabled();
+  };
+
   const handleAudioChange = (
     channel: keyof AudioSettings,
     event: ChangeEvent<HTMLInputElement>
@@ -401,6 +419,34 @@ export function SettingsModal({
                 </button>
               </div>
             </div>
+
+            <div className="border-t border-[#22324d] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border border-[#24344f] bg-[#131f36] px-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-[#e7eef8]">
+                    Alt Kısayol Çubuğunu Göster
+                  </div>
+                  <p className="mt-0.5 text-[10.5px] leading-snug text-[#9fb2cf]">
+                    Ekranın en altında klavye tuş kısayol şeridini gösterir. Kapalıyken tuş rehberine{' '}
+                    <span className="font-mono text-[#fde68a]">H</span> (Yardım) penceresinden ulaşabilirsin.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.showBottomShortcutBar}
+                  data-testid="settings-bottom-shortcut-bar-toggle"
+                  onClick={handleToggleBottomShortcutBar}
+                  className={`shrink-0 cursor-pointer border px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+                    settings.showBottomShortcutBar
+                      ? 'border-[#34d399] bg-[#0f382f] text-[#a7f3d0] hover:border-[#6ee7b7]'
+                      : 'border-[#334666] bg-[#0c1425] text-[#9fb2cf] hover:border-[#627fa8] hover:text-white'
+                  }`}
+                >
+                  {settings.showBottomShortcutBar ? 'AÇIK' : 'KAPALI'}
+                </button>
+              </div>
+            </div>
           </section>
         )}
 
@@ -535,6 +581,60 @@ export function SettingsModal({
                   <span>%85 (Küçük)</span>
                   <span>%100 (Varsayılan)</span>
                   <span>%125 (Büyük)</span>
+                </div>
+              </div>
+
+              <div className="mt-3 space-y-2 border-t border-[#22324d] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-[#24344f] bg-[#131f36] px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-[#e7eef8]">
+                      Terraria Tarzı Kazma/Nişan Joystick&apos;i
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] leading-snug text-[#9fb2cf]">
+                      KAZ/SALDIR ve KOY tuşlarını basılı tutup sürükleyerek 360° sürekli kazma,
+                      blok koyma ve nişan alma sağlar.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.terrariaAimJoystick}
+                    data-testid="settings-terraria-aim-toggle"
+                    onClick={handleToggleTerrariaAimJoystick}
+                    className={`shrink-0 cursor-pointer border px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+                      settings.terrariaAimJoystick
+                        ? 'border-[#34d399] bg-[#0f382f] text-[#a7f3d0] hover:border-[#6ee7b7]'
+                        : 'border-[#334666] bg-[#0c1425] text-[#9fb2cf] hover:border-[#627fa8] hover:text-white'
+                    }`}
+                  >
+                    {settings.terrariaAimJoystick ? 'AÇIK' : 'KAPALI'}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border border-[#24344f] bg-[#131f36] px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-[#e7eef8]">
+                      Akıllı Blok Hedefleme (Smart Cursor)
+                    </div>
+                    <p className="mt-0.5 text-[10.5px] leading-snug text-[#9fb2cf]">
+                      Kazarken yönündeki sonraki bloğa otomatik atlar; blok koyarken erişimdeki en
+                      uygun destekli boş kareyi seçer.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.smartCursorEnabled}
+                    data-testid="settings-smart-cursor-toggle"
+                    onClick={handleToggleSmartCursor}
+                    className={`shrink-0 cursor-pointer border px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+                      settings.smartCursorEnabled
+                        ? 'border-[#facc15] bg-[#362809] text-[#fef08a] hover:border-[#fde047]'
+                        : 'border-[#334666] bg-[#0c1425] text-[#9fb2cf] hover:border-[#627fa8] hover:text-white'
+                    }`}
+                  >
+                    {settings.smartCursorEnabled ? 'AÇIK' : 'KAPALI'}
+                  </button>
                 </div>
               </div>
 
